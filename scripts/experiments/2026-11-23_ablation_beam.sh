@@ -41,7 +41,7 @@ for name in "${!EVAL[@]}"; do
   model="${EVAL[$name]%%|*}"; dir="${EVAL[$name]##*|}"
   ckpt=$(best "$dir")
   ( python -m emg2qwerty.train user=single_user $model train=False decoder=ctc_beam \
-      checkpoint="$PWD/$ckpt" num_workers=1 > "$OUT/beam_$name.log" 2>&1
+      "checkpoint=\"$PWD/$ckpt\"" num_workers=1   # quoted: "=" in ckpt filename breaks Hydra parsing > "$OUT/beam_$name.log" 2>&1
     echo EXIT=$? >> "$OUT/beam_$name.log" ) &
   n=$((n+1)); (( n % 4 == 0 )) && wait   # 4 evals at a time (beam decoding is CPU-bound)
 done
