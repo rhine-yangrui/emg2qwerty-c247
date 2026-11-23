@@ -324,3 +324,20 @@ class RNNEncoder(nn.Module):
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         x, _ = self.rnn(inputs)  # (T, N, out_features)
         return self.layer_norm(self.proj(x))  # (T, N, num_features)
+
+
+class TemporalConvDownsample(nn.Module):
+    """Strided 1D conv over time (no padding) for temporal downsampling.
+    (T, N, in_features) -> (T', N, out_features), T' = (T - kernel) // stride + 1.
+    Callers must compute CTC emission lengths with the same formula."""
+
+    def __init__(self, in_features: int, out_features: int, kernel: int, stride: int) -> None:
+        super().__init__()
+        self.conv = nn.Conv1d(in_features, out_features, kernel_size=kernel, stride=stride)
+        self.act = nn.ReLU()
+        self.layer_norm = nn.LayerNorm(out_features)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        x = inputs.permute(1, 2, 0)  # (N, C, T)
+        x = self.act(self.conv(x)).permute(2, 0, 1)  # (T', N, C')
+        return self.layer_norm(x)

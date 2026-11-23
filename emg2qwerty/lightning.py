@@ -25,6 +25,7 @@ from emg2qwerty.modules import (
     MultiBandRotationInvariantMLP,
     SpectrogramNorm,
     RNNEncoder,
+    TemporalConvDownsample,
     TDSConvEncoder,
 )
 from emg2qwerty.transforms import Transform
@@ -213,8 +214,9 @@ class TDSConvCTCModule(pl.LightningModule):
         # temporal receptive field to compute output activation lengths for CTCLoss.
         # NOTE: This assumes the encoder doesn't perform any temporal downsampling
         # such as by striding.
-        T_diff = inputs.shape[0] - emissions.shape[0]
-        emission_lengths = input_lengths - T_diff
+        emission_lengths = self.emission_lengths(
+            input_lengths, T_in=inputs.shape[0], T_out=emissions.shape[0]
+        )
 
         loss = self.ctc_loss(
             log_probs=emissions,  # (T, N, num_classes)
@@ -240,6 +242,14 @@ class TDSConvCTCModule(pl.LightningModule):
 
         self.log(f"{phase}/loss", loss, batch_size=N, sync_dist=True)
         return loss
+
+    def emission_lengths(
+        self, input_lengths: torch.Tensor, T_in: int, T_out: int
+    ) -> torch.Tensor:
+        """Per-sample output lengths for CTC. Default: no temporal downsampling,
+        output shrinks by a constant (the conv receptive field). Override in
+        modules that stride/pool in time."""
+        return input_lengths - (T_in - T_out)
 
     def _epoch_end(self, phase: str) -> None:
         metrics = self.metrics[f"{phase}_metrics"]
@@ -288,6 +298,9 @@ class RNNCTCModule(TDSConvCTCModule):
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
         decoder: DictConfig,
+        conv_channels: int | None = None,
+        conv_kernel: int = 1,
+        conv_stride: int = 1,
     ) -> None:
         # Skip TDSConvCTCModule.__init__ (it builds the TDS model). Pass hparams
         # explicitly: Lightning's frame inspection can't find them in this case.
@@ -298,7 +311,7 @@ class RNNCTCModule(TDSConvCTCModule):
         self.save_hyperparameters(hparams)
 
         num_features = self.NUM_BANDS * mlp_features[-1]
-        self.model = nn.Sequential(
+        front: list[nn.Module] = [
             SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
             MultiBandRotationInvariantMLP(
                 in_features=in_features,
@@ -306,6 +319,16 @@ class RNNCTCModule(TDSConvCTCModule):
                 num_bands=self.NUM_BANDS,
             ),
             nn.Flatten(start_dim=2),  # (T, N, num_features)
+        ]
+        self.conv_kernel, self.conv_stride = conv_kernel, conv_stride
+        if conv_channels is not None:
+            # (T, N, num_features) -> (T', N, conv_channels), T' = (T - k) // s + 1
+            front.append(
+                TemporalConvDownsample(num_features, conv_channels, conv_kernel, conv_stride)
+            )
+            num_features = conv_channels
+        self.model = nn.Sequential(
+            *front,
             RNNEncoder(
                 num_features=num_features,
                 cell_type=cell_type,
@@ -327,3 +350,13 @@ class RNNCTCModule(TDSConvCTCModule):
                 for phase in ["train", "val", "test"]
             }
         )
+
+    def emission_lengths(
+        self, input_lengths: torch.Tensor, T_in: int, T_out: int
+    ) -> torch.Tensor:
+        if self.hparams.get("conv_channels") is None:
+            return super().emission_lengths(input_lengths, T_in, T_out)
+        # Unpadded strided conv: L_out = floor((L_in - k) / s) + 1
+        return torch.div(
+            input_lengths - self.conv_kernel, self.conv_stride, rounding_mode="floor"
+        ) + 1
