@@ -289,8 +289,13 @@ class RNNCTCModule(TDSConvCTCModule):
         lr_scheduler: DictConfig,
         decoder: DictConfig,
     ) -> None:
+        # Skip TDSConvCTCModule.__init__ (it builds the TDS model). Pass hparams
+        # explicitly: Lightning's frame inspection can't find them in this case.
+        hparams = dict(locals())
+        for k in ("self", "__class__"):
+            hparams.pop(k, None)
         pl.LightningModule.__init__(self)
-        self.save_hyperparameters()
+        self.save_hyperparameters(hparams)
 
         num_features = self.NUM_BANDS * mlp_features[-1]
         self.model = nn.Sequential(
