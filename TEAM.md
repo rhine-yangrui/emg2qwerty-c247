@@ -41,12 +41,22 @@ gcloud auth login                       # browser login with UCLA account
 gcloud config set project <PROJECT_ID>
 ```
 
-**3. Create the VM** (n1-standard-4 + T4, Deep Learning VM image w/ CUDA driver, 100 GB disk)
+**3. Create the VM** (Deep Learning VM image w/ CUDA driver, 100 GB disk)
 ```bash
-PROJECT=<PROJECT_ID> bash scripts/gcp/create_vm.sh
+bash scripts/gcp/find_gpu_vm.sh            # VM_NAME=nndl-vm by default
 gcloud config set compute/zone <ZONE printed by the script>
 ```
-T4s in US zones are frequently `ZONE_RESOURCE_POOL_EXHAUSTED`; the script loops over US / Canada / Asia zones until one works (ours: `asia-east1-a`). Do this only once — afterwards just stop/start the same VM.
+GPUs are often `ZONE_RESOURCE_POOL_EXHAUSTED` (Monday daytime: every T4 zone worldwide was full). The script probes every zone with a tiny throwaway VM (~15 s/zone), and when it gets a GPU it **holds the slot** while building the real disk, then swaps — tries T4 (n1-standard-4, ≈$0.54/h) first, then L4 (g2-standard-4, ≈$0.85/h, ~2× faster, 23 GB). `GPUS=`, `ZONE_PREFIX=us-`, `ROUNDS=` to customize. (`create_vm.sh` is the older, simpler T4-only version.)
+Do this only once — afterwards stop/start the same VM.
+
+**3b. If `instances start` fails with `ZONE_RESOURCE_POOL_EXHAUSTED`**
+A stopped VM gives its GPU back; restarting needs free capacity *in that zone*. Instead of waiting, move the VM (env + data + checkpoints) to another zone:
+```bash
+gcloud compute snapshots create my-snap --source-disk <VM> --source-disk-zone <OLD_ZONE>   # ~5 min, ≈$0.05/GB-month
+SNAPSHOT=my-snap VM_NAME=nndl-vm2 bash scripts/gcp/find_gpu_vm.sh
+# after checking the new VM works: delete the old VM and the snapshot
+```
+Also: gcloud logins from the UCLA account expire periodically → `gcloud auth login` again if commands fail with "Reauthentication failed".
 
 **4. Code + environment on the VM**
 ```bash
@@ -69,7 +79,7 @@ gcloud compute instances start nndl-final-project-vm
 gcloud compute ssh nndl-final-project-vm          # run long jobs inside tmux so they survive disconnects
 gcloud compute instances stop  nndl-final-project-vm   # ALWAYS when done
 ```
-- Cost ≈ **$0.54/h** while running (≈ 90 h per $50); a stopped VM only pays for disk (~$10/month). Set a budget alert in Billing → Budgets.
+- Cost ≈ **$0.54/h** (T4) or **$0.85/h** (L4) while running; a stopped VM only pays for disk (~$10/month). Set a budget alert in Billing → Budgets.
 - VS Code / Cursor: `gcloud compute config-ssh`, then Remote-SSH to the VM (re-run after each start; the external IP changes).
 
 **7. Sharing / switching billing** (later, if needed)
