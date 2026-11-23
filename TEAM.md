@@ -22,6 +22,60 @@ pip install -e .
 ln -s /path/to/89335547_data ./data     # data/<session>.hdf5
 ```
 
+### GCP VM — full walkthrough (own project + own $50 coupon)
+
+Everything after step 1 is done from your laptop terminal; no web console needed.
+
+**1. Coupon + project (web, once)**
+- Redeem the $50 coupon (link on Bruin Learn) with your UCLA Google account.
+- Console → New project → billing account **"Billing Account for Education"**.
+  ⚠️ Not "My Billing Account" (the $300 Free Trial): trial accounts **cannot use GPUs** unless upgraded, and once upgraded they charge your card after the credit.
+- Enable the Compute Engine API (Console → APIs & Services, or `gcloud services enable compute.googleapis.com`).
+- GPU quota: `GPUS_ALL_REGIONS` must be ≥ 1. For education projects it was auto-raised to 1 the first time we created a GPU VM; if creation fails with a quota error, request 1 in IAM & Admin → Quotas.
+
+**2. gcloud on your laptop (once)**
+```bash
+brew install --cask gcloud-cli
+echo 'export PATH=/opt/homebrew/share/google-cloud-sdk/bin:$PATH' >> ~/.zshrc && source ~/.zshrc
+gcloud auth login                       # browser login with UCLA account
+gcloud config set project <PROJECT_ID>
+```
+
+**3. Create the VM** (n1-standard-4 + T4, Deep Learning VM image w/ CUDA driver, 100 GB disk)
+```bash
+PROJECT=<PROJECT_ID> bash scripts/gcp/create_vm.sh
+gcloud config set compute/zone <ZONE printed by the script>
+```
+T4s in US zones are frequently `ZONE_RESOURCE_POOL_EXHAUSTED`; the script loops over US / Canada / Asia zones until one works (ours: `asia-east1-a`). Do this only once — afterwards just stop/start the same VM.
+
+**4. Code + environment on the VM**
+```bash
+gcloud compute ssh nndl-final-project-vm          # first time generates an SSH key; `exit` to leave
+# on the VM:
+sudo apt-get install -y gh && gh auth login       # private repo access
+gh repo clone rhine-yangrui/emg2qwerty-c247 ~/emg2qwerty && cd ~/emg2qwerty
+bash scripts/gcp/setup_vm.sh                      # venv + deps + kenlm + sanity check (~10 min)
+```
+
+**5. Data** (4.7 GB zip, not in git)
+- Preferred: get it straight onto the VM. A teammate who already has it can copy VM→VM; otherwise:
+- From laptop: `gcloud compute scp 89335547.zip nndl-final-project-vm:~/` — ⚠️ slow (home upload ~0.3 MB/s ≈ 4 h); keep the laptop awake (`caffeinate -i`).
+  Box zip links captured from the browser are single-use, so `wget` on the VM doesn't work with them.
+- On the VM: `unzip -q ~/89335547.zip -d /tmp/d && mv /tmp/d/89335547 ~/emg2qwerty/data && rm -rf /tmp/d ~/89335547.zip` → `ls data | wc -l` should be 18.
+
+**6. Daily use**
+```bash
+gcloud compute instances start nndl-final-project-vm
+gcloud compute ssh nndl-final-project-vm          # run long jobs inside tmux so they survive disconnects
+gcloud compute instances stop  nndl-final-project-vm   # ALWAYS when done
+```
+- Cost ≈ **$0.54/h** while running (≈ 90 h per $50); a stopped VM only pays for disk (~$10/month). Set a budget alert in Billing → Budgets.
+- VS Code / Cursor: `gcloud compute config-ssh`, then Remote-SSH to the VM (re-run after each start; the external IP changes).
+
+**7. Sharing / switching billing** (later, if needed)
+- Add a teammate to a project: IAM → Grant access → their UCLA email, role Editor (Owner if they will switch billing).
+- When one coupon runs out, the project can be moved to another member's education billing account (Billing → Account management → My projects → Change billing) — VM, disk and data stay.
+
 Splits are fixed in `config/user/single_user.yaml` (16 train / 1 val / 1 test session). **Do not edit them.** Val = model selection, test = final numbers only.
 
 ## 2. Run
