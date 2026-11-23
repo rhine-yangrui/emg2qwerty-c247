@@ -1,1 +1,2 @@
 date,member,exp_name,branch,commit,command_overrides,max_epochs,decoder,best_val_CER,test_CER,train_time_h,notes
+2026-11-22,rhine,tds_baseline_40ep,main,91b16bf,user=single_user trainer.max_epochs=40,40,ctc_greedy,22.37,24.18,0.74,best val at epoch 39 (still improving); VM logs/2026-11-23/04-55-52
