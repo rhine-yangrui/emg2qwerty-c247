@@ -278,3 +278,49 @@ class TDSConvEncoder(nn.Module):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.tds_conv_blocks(inputs)  # (T, N, num_features)
+
+
+class RNNEncoder(nn.Module):
+    """A stack of recurrent layers (vanilla RNN / LSTM / GRU) operating on
+    inputs of shape (T, N, num_features) and returning the same shape.
+
+    Uses no temporal striding, so output length == input length (the CTC
+    length computation in `_step` stays valid).
+
+    Args:
+        num_features (int): Input (and output) feature size.
+        cell_type (str): One of "rnn", "lstm", "gru".
+        hidden_size (int): Hidden units per direction.
+        num_layers (int): Number of stacked recurrent layers.
+        bidirectional (bool): Whether to use bidirectional recurrence.
+        dropout (float): Dropout between recurrent layers.
+    """
+
+    CELLS = {"rnn": nn.RNN, "lstm": nn.LSTM, "gru": nn.GRU}
+
+    def __init__(
+        self,
+        num_features: int,
+        cell_type: str = "lstm",
+        hidden_size: int = 256,
+        num_layers: int = 2,
+        bidirectional: bool = True,
+        dropout: float = 0.2,
+    ) -> None:
+        super().__init__()
+        cell_type = cell_type.lower()
+        assert cell_type in self.CELLS, f"cell_type must be one of {list(self.CELLS)}"
+        self.rnn = self.CELLS[cell_type](
+            input_size=num_features,
+            hidden_size=hidden_size,
+            num_layers=num_layers,
+            bidirectional=bidirectional,
+            dropout=dropout if num_layers > 1 else 0.0,
+        )  # expects (T, N, C) since batch_first=False
+        out_features = hidden_size * (2 if bidirectional else 1)
+        self.proj = nn.Linear(out_features, num_features)
+        self.layer_norm = nn.LayerNorm(num_features)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        x, _ = self.rnn(inputs)  # (T, N, out_features)
+        return self.layer_norm(self.proj(x))  # (T, N, num_features)
