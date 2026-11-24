@@ -32,14 +32,15 @@ RUNS=(
   "rnn_clip1_40ep_s1501|$RNN_CLIP trainer.max_epochs=40 seed=1501"
   "cnn_rnn_s4_clip1_40ep_s1501|$CNN_RNN_CLIP trainer.max_epochs=40 seed=1501"
   # phase 1b (40 epochs, seed 1501): clipping x downsampling 2x2, clipping on the anchor,
-  # causal anchor, and where frame-rate reduction breaks (stride 8/16; CTC still feasible at 16)
+  # causal anchor, and where frame-rate reduction breaks (stride 8/16; CTC still feasible at 16).
+  # kernel = stride for 8/16 so every spectrogram frame is still seen (kernel 4 would drop input).
   "rnn_40ep_s1501|model=rnn_ctc trainer.max_epochs=40 seed=1501"
   "cnn_rnn_s4_40ep_s1501|model=cnn_lstm_ctc module.cell_type=rnn module.conv_stride=4 trainer.max_epochs=40 seed=1501"
   "cnn_lstm_s4_clip1_40ep_s1501|$CNN_LSTM +trainer.gradient_clip_val=1.0 trainer.max_epochs=40 seed=1501"
   "cnn_lstm_s4_uni_40ep_s1501|$CNN_LSTM module.bidirectional=false trainer.max_epochs=40 seed=1501"
-  "cnn_lstm_s8_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=8 trainer.max_epochs=40 seed=1501"
-  "cnn_lstm_s16_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=16 trainer.max_epochs=40 seed=1501"
-  "cnn_tf_s8_40ep_s1501|model=cnn_transformer_ctc module.conv_stride=8 module.chunk_len=80 module.chunk_context=15 trainer.max_epochs=40 seed=1501"
+  "cnn_lstm_s8_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=8 module.conv_kernel=8 trainer.max_epochs=40 seed=1501"
+  "cnn_lstm_s16_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=16 module.conv_kernel=16 trainer.max_epochs=40 seed=1501"
+  "cnn_tf_s8_40ep_s1501|model=cnn_transformer_ctc module.conv_stride=8 module.conv_kernel=8 module.chunk_len=80 module.chunk_context=15 trainer.max_epochs=40 seed=1501"
 )
 
 # One representative per distinct model config for the smoke test.
