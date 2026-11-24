@@ -42,9 +42,12 @@ class CharacterErrorRates(Metric):
         editops = Levenshtein.editops(prediction.text, target.text)
         edits = Counter(op for op, _, _ in editops)
 
-        # Update running counts
-        self.insertions += edits["insert"]
-        self.deletions += edits["delete"]
+        # editops(pred, target) gives ops turning pred INTO target, so an
+        # "insert" is a char the model missed (deletion error) and a "delete"
+        # is an extra char the model emitted (insertion error). Upstream had
+        # these swapped (confirmed on course forum); CER is unaffected.
+        self.insertions += edits["delete"]
+        self.deletions += edits["insert"]
         self.substitutions += edits["replace"]
         self.target_len += len(target)
 
