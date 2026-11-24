@@ -10,15 +10,16 @@ Required: ≥1 recurrent model vs. the TDS baseline, plus ≥1 extra direction. 
 |---|---|---|
 | **CNN+biLSTM, stride 4** | **17.70** | **7.91** |
 | CNN+biLSTM, stride 2 | 20.73 | 10.22 |
-| biLSTM | 22.33 | 11.71 |
 | CNN+Transformer, stride 4 | 21.55 | 10.37 |
+| biLSTM | 22.33 | 11.71 |
 | TDS baseline | 24.18 | 10.76 |
 | GRU (bi) | 25.68 | 12.08 |
 | uni-LSTM (param-matched) | 27.06 | 15.17 |
-| Transformer (no downsampling) | 70.63 | 45.34 |
+| Transformer (no downsampling)* | 70.63 | 45.34 |
 | vanilla RNN (bi) | 79.58 | 56.32 |
 
 Bidirectional models see the whole session at test time (offline); TDS / uni-LSTM are streaming-compatible.
+\* Not converged at 40 epochs (train loss 1.65 vs 0.74 with stride-4 conv; val CER 68 too, so not a test-time chunking issue). Same lr/schedule as the RNNs — needs tuning before concluding Transformers are worse.
 
 ## Setup
 
