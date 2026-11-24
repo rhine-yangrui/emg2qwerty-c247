@@ -48,7 +48,8 @@ launch_one() { # $1=name; starts the run named $1 from RUNS in a new tmux window
   for entry in "${RUNS[@]}"; do
     name="${entry%%|*}"; overrides="${entry#*|}"
     [[ "$name" == "$1" ]] || continue
-    cmd="python -m emg2qwerty.train $COMMON $overrides hydra.run.dir=logs/phase1/$name"
+    # tmux windows do not reliably inherit the caller's activated venv: activate explicitly
+    cmd="source ~/venv/bin/activate && python -m emg2qwerty.train $COMMON $overrides hydra.run.dir=logs/phase1/$name"
     echo "$name: $cmd"
     tmux new-window -t phase1 -n "$name" \
       "$cmd > logs/phase1/$name.out 2>&1; echo \$? > logs/phase1/$name.done; bash"
