@@ -1,0 +1,15 @@
+name,model,overrides,params_M,MFLOPs_per_s,frame_rate_hz,test_context,note
+tds,tds_conv_ctc,,5.293,1981.0,125.0,conv receptive field 1.00 s,
+rnn_bi,rnn_ctc,,1.798,650.8,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 100%)
+lstm_bi,lstm_ctc,,4.556,1338.9,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
+gru_bi,gru_ctc,,3.637,1109.6,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 100%)
+lstm_uni_h256,lstm_uni_ctc,,2.258,765.5,125.0,all past frames (causal),recurrent FLOPs analytic (FlopCounter saw 0%)
+lstm_uni_h448,lstm_uni_ctc,module.hidden_size=448,4.621,1355.3,125.0,all past frames (causal),recurrent FLOPs analytic (FlopCounter saw 0%)
+cnn_lstm_s1,cnn_lstm_ctc,module.conv_stride=1,6.918,1927.1,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
+cnn_lstm_s2,cnn_lstm_ctc,,6.918,1115.9,62.5,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
+cnn_lstm_s4,cnn_lstm_ctc,module.conv_stride=4,6.918,709.6,31.25,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
+cnn_lstm_s2_uni,cnn_lstm_ctc,module.bidirectional=false,4.62,829.2,62.5,all past frames (causal),recurrent FLOPs analytic (FlopCounter saw 0%)
+cnn_rnn_s4,cnn_lstm_ctc,module.cell_type=rnn module.conv_stride=4,4.159,537.9,31.25,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 100%)
+tf,transformer_ctc,,4.038,1667.9,125.0,chunk of 5.12 s (centre 3.20 s kept),
+cnn_tf_s2,cnn_transformer_ctc,module.conv_stride=2 module.chunk_len=320 module.chunk_context=60,6.399,1279.0,62.5,chunk of 5.12 s (centre 3.20 s kept),
+cnn_tf_s4,cnn_transformer_ctc,,6.399,791.6,31.25,chunk of 5.12 s (centre 3.20 s kept),

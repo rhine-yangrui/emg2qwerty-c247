@@ -6,7 +6,7 @@
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 import numpy as np
 import pytorch_lightning as pl
@@ -141,8 +141,10 @@ class WindowedEMGDataModule(pl.LightningDataModule):
 
 
 class TDSConvCTCModule(pl.LightningModule):
-    NUM_BANDS: ClassVar[int] = 2
-    ELECTRODE_CHANNELS: ClassVar[int] = 16
+    """`num_bands` / `electrode_channels` describe the input layout
+    (T, N, num_bands, electrode_channels, freq); defaults match the full
+    two-band, 16-electrode recordings. `in_features` must equal
+    electrode_channels * freq_bins."""
 
     def __init__(
         self,
@@ -153,22 +155,25 @@ class TDSConvCTCModule(pl.LightningModule):
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
         decoder: DictConfig,
+        num_bands: int = 2,
+        electrode_channels: int = 16,
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
+        self.num_bands, self.electrode_channels = num_bands, electrode_channels
 
-        num_features = self.NUM_BANDS * mlp_features[-1]
+        num_features = self.num_bands * mlp_features[-1]
 
         # Model
         # inputs: (T, N, bands=2, electrode_channels=16, freq)
         self.model = nn.Sequential(
             # (T, N, bands=2, C=16, freq)
-            SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
+            SpectrogramNorm(channels=self.num_bands * self.electrode_channels),
             # (T, N, bands=2, mlp_features[-1])
             MultiBandRotationInvariantMLP(
                 in_features=in_features,
                 mlp_features=mlp_features,
-                num_bands=self.NUM_BANDS,
+                num_bands=self.num_bands,
             ),
             # (T, N, num_features)
             nn.Flatten(start_dim=2),
@@ -304,6 +309,8 @@ class RNNCTCModule(TDSConvCTCModule):
         conv_channels: int | None = None,
         conv_kernel: int = 1,
         conv_stride: int = 1,
+        num_bands: int = 2,
+        electrode_channels: int = 16,
     ) -> None:
         self._init_hparams(locals())
         self._build(
@@ -324,18 +331,20 @@ class RNNCTCModule(TDSConvCTCModule):
         hparams = {k: v for k, v in local_vars.items() if k not in ("self", "__class__")}
         pl.LightningModule.__init__(self)
         self.save_hyperparameters(hparams)
+        self.num_bands = hparams.get("num_bands", 2)
+        self.electrode_channels = hparams.get("electrode_channels", 16)
 
     def _build(
         self, in_features, mlp_features, conv_channels, conv_kernel, conv_stride, decoder,
         make_encoder,
     ) -> None:
-        num_features = self.NUM_BANDS * mlp_features[-1]
+        num_features = self.num_bands * mlp_features[-1]
         front: list[nn.Module] = [
-            SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
+            SpectrogramNorm(channels=self.num_bands * self.electrode_channels),
             MultiBandRotationInvariantMLP(
                 in_features=in_features,
                 mlp_features=mlp_features,
-                num_bands=self.NUM_BANDS,
+                num_bands=self.num_bands,
             ),
             nn.Flatten(start_dim=2),  # (T, N, num_features)
         ]
@@ -396,6 +405,8 @@ class TransformerCTCModule(RNNCTCModule):
         conv_channels: int | None = None,
         conv_kernel: int = 1,
         conv_stride: int = 1,
+        num_bands: int = 2,
+        electrode_channels: int = 16,
     ) -> None:
         self._init_hparams(locals())
         self._build(
