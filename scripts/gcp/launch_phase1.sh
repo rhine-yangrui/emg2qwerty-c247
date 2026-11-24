@@ -41,6 +41,8 @@ RUNS=(
   "cnn_lstm_s8_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=8 module.conv_kernel=8 trainer.max_epochs=40 seed=1501"
   "cnn_lstm_s16_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=16 module.conv_kernel=16 trainer.max_epochs=40 seed=1501"
   "cnn_tf_s8_40ep_s1501|model=cnn_transformer_ctc module.conv_stride=8 module.conv_kernel=8 module.chunk_len=80 module.chunk_context=15 trainer.max_epochs=40 seed=1501"
+  # kernel 8 at stride 4: same conv params as s8k8 (stride effect at fixed kernel) and kernel effect at fixed stride
+  "cnn_lstm_s4_k8_40ep_s1501|$CNN_LSTM module.conv_kernel=8 trainer.max_epochs=40 seed=1501"
 )
 
 # One representative per distinct model config for the smoke test.
