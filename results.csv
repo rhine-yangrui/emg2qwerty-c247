@@ -18,3 +18,9 @@ date,member,exp_name,branch,commit,command_overrides,max_epochs,decoder,best_val
 2026-11-23,rhine,cnn_lstm_k4s4_bi2x256_40ep,rnn,797bced,eval: decoder=ctc_beam ckpt logs/2026-11-23/21-47-58 epoch=39,40,ctc_beam+6gramLM,11.70,7.91,,best overall
 2026-11-23,rhine,cnn_lstm_k4s2_uni2x256_40ep,rnn,797bced,eval: decoder=ctc_beam ckpt logs/2026-11-23/21-47-52 epoch=37,40,ctc_beam+6gramLM,19.21,18.52,,
 2026-11-23,rhine,lstm_uni2x448_40ep,rnn,797bced,eval: decoder=ctc_beam ckpt logs/2026-11-23/21-47-44 epoch=39,40,ctc_beam+6gramLM,19.34,15.17,,
+2026-11-24,rhine,transformer_d256L4_40ep,transformer,3f5f932,user=single_user model=transformer_ctc trainer.max_epochs=40 num_workers=1,40,ctc_greedy,67.99,70.63,1.48,no downsampling; underfits (train loss 1.65 at ep40); test DER 66.1 IER 0.0 SER 4.5 (mostly blanks); 3 runs in parallel on L4; VM nndl-vm3 logs/tf/transformer
+2026-11-24,rhine,cnn_tf_k4s4_d256L4_40ep,transformer,3f5f932,user=single_user model=cnn_transformer_ctc trainer.max_epochs=40 num_workers=1,40,ctc_greedy,21.13,21.55,1.48,stride 4; train loss 0.74; test DER 4.9 IER 3.3 SER 13.3; VM nndl-vm3 logs/tf/cnn_tf_s4
+2026-11-24,rhine,cnn_tf_k4s2_d256L4_40ep,transformer,3f5f932,user=single_user model=cnn_transformer_ctc module.conv_stride=2 module.chunk_len=320 module.chunk_context=60 trainer.max_epochs=40 num_workers=1,40,ctc_greedy,27.34,28.85,1.48,stride 2; train loss 1.0; VM nndl-vm3 logs/tf/cnn_tf_s2
+2026-11-24,rhine,transformer_d256L4_40ep,transformer,3f5f932,eval: decoder=ctc_beam ckpt logs/tf/transformer epoch=37,40,ctc_beam+6gramLM,44.17,45.34,,test DER 34.9 IER 0.5 SER 9.9
+2026-11-24,rhine,cnn_tf_k4s4_d256L4_40ep,transformer,3f5f932,eval: decoder=ctc_beam ckpt logs/tf/cnn_tf_s4 epoch=36,40,ctc_beam+6gramLM,12.87,10.37,,test DER 3.4 IER 1.4 SER 5.6
+2026-11-24,rhine,cnn_tf_k4s2_d256L4_40ep,transformer,3f5f932,eval: decoder=ctc_beam ckpt logs/tf/cnn_tf_s2 epoch=38,40,ctc_beam+6gramLM,17.19,15.24,,

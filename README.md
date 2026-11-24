@@ -11,9 +11,11 @@ Required: ≥1 recurrent model vs. the TDS baseline, plus ≥1 extra direction. 
 | **CNN+biLSTM, stride 4** | **17.70** | **7.91** |
 | CNN+biLSTM, stride 2 | 20.73 | 10.22 |
 | biLSTM | 22.33 | 11.71 |
+| CNN+Transformer, stride 4 | 21.55 | 10.37 |
 | TDS baseline | 24.18 | 10.76 |
 | GRU (bi) | 25.68 | 12.08 |
 | uni-LSTM (param-matched) | 27.06 | 15.17 |
+| Transformer (no downsampling) | 70.63 | 45.34 |
 | vanilla RNN (bi) | 79.58 | 56.32 |
 
 Bidirectional models see the whole session at test time (offline); TDS / uni-LSTM are streaming-compatible.
@@ -42,7 +44,7 @@ If `start` fails with `ZONE_RESOURCE_POOL_EXHAUSTED`, snapshot the disk and recr
 ## Run
 
 ```bash
-python -m emg2qwerty.train user=single_user model=<tds_conv_ctc|rnn_ctc|lstm_ctc|gru_ctc|lstm_uni_ctc|cnn_lstm_ctc> trainer.max_epochs=40
+python -m emg2qwerty.train user=single_user model=<tds_conv_ctc|rnn_ctc|lstm_ctc|gru_ctc|lstm_uni_ctc|cnn_lstm_ctc|transformer_ctc|cnn_transformer_ctc> trainer.max_epochs=40
 # override any hyperparameter on the command line, e.g. module.conv_stride=4 module.bidirectional=false
 
 # re-evaluate a checkpoint with beam search + LM (quote the path: '=' in the filename breaks Hydra)
@@ -55,8 +57,8 @@ Outputs go to `logs/<date>/<time>/` (git-ignored). Run long jobs in `tmux`. ~1 m
 
 | File | Contents |
 |---|---|
-| `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule` (baseline); `RNNCTCModule` (RNN/LSTM/GRU, optional strided-conv front end) |
-| `emg2qwerty/modules.py` | blocks: `SpectrogramNorm`, rotation-invariant MLP, `TDSConvEncoder`, `RNNEncoder`, `TemporalConvDownsample` |
+| `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule` (baseline); `RNNCTCModule` (RNN/LSTM/GRU, optional strided-conv front end); `TransformerCTCModule` |
+| `emg2qwerty/modules.py` | blocks: `SpectrogramNorm`, rotation-invariant MLP, `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder` (chunked on long inputs), `TemporalConvDownsample` |
 | `emg2qwerty/transforms.py` | log-spectrogram + augmentations |
 | `config/model/*.yaml` | one file per model |
 
