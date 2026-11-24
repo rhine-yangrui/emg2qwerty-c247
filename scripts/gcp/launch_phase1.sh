@@ -31,6 +31,15 @@ RUNS=(
   "tf_100ep_s1501|$TF trainer.max_epochs=100 seed=1501"
   "rnn_clip1_40ep_s1501|$RNN_CLIP trainer.max_epochs=40 seed=1501"
   "cnn_rnn_s4_clip1_40ep_s1501|$CNN_RNN_CLIP trainer.max_epochs=40 seed=1501"
+  # phase 1b (40 epochs, seed 1501): clipping x downsampling 2x2, clipping on the anchor,
+  # causal anchor, and where frame-rate reduction breaks (stride 8/16; CTC still feasible at 16)
+  "rnn_40ep_s1501|model=rnn_ctc trainer.max_epochs=40 seed=1501"
+  "cnn_rnn_s4_40ep_s1501|model=cnn_lstm_ctc module.cell_type=rnn module.conv_stride=4 trainer.max_epochs=40 seed=1501"
+  "cnn_lstm_s4_clip1_40ep_s1501|$CNN_LSTM +trainer.gradient_clip_val=1.0 trainer.max_epochs=40 seed=1501"
+  "cnn_lstm_s4_uni_40ep_s1501|$CNN_LSTM module.bidirectional=false trainer.max_epochs=40 seed=1501"
+  "cnn_lstm_s8_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=8 trainer.max_epochs=40 seed=1501"
+  "cnn_lstm_s16_40ep_s1501|model=cnn_lstm_ctc module.conv_stride=16 trainer.max_epochs=40 seed=1501"
+  "cnn_tf_s8_40ep_s1501|model=cnn_transformer_ctc module.conv_stride=8 module.chunk_len=80 module.chunk_context=15 trainer.max_epochs=40 seed=1501"
 )
 
 # One representative per distinct model config for the smoke test.
@@ -79,7 +88,7 @@ case "$mode" in
     mkdir -p logs/phase1
     tmux has-session -t phase1 2>/dev/null && { echo "tmux session 'phase1' already exists"; exit 1; }
     tmux new-session -d -s phase1 -n monitor "watch -n 30 nvidia-smi"
-    for entry in "${RUNS[@]}"; do launch_one "${entry%%|*}"; done
+    for entry in "${RUNS[@]:0:12}"; do launch_one "${entry%%|*}"; done
     echo "Launched ${#RUNS[@]} runs. Attach: tmux attach -t phase1 | progress: ls logs/phase1/*.done"
     ;;
   after)
