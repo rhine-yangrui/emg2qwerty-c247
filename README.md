@@ -1,108 +1,139 @@
 # C147/C247 Final Project (Fall 2026) — emg2qwerty
 
-Keystroke prediction from wrist sEMG for subject **#89335547**. **Due 2026-12-07.**
-Required: ≥1 recurrent model vs. the TDS baseline, plus ≥1 extra direction. Built on Meta's
-[emg2qwerty](https://arxiv.org/abs/2410.20081) (forked from the course repo, pretrained checkpoints removed).
+Keystroke decoding from wrist sEMG, single subject **#89335547**, built on Meta's
+[emg2qwerty](https://arxiv.org/abs/2410.20081). **Due 2026-12-07.**
+Course requirement: ≥1 recurrent model vs. the TDS baseline (RQ1–3) + ≥1 extra direction (RQ4–6).
 
-## Results so far (40 epochs, test CER %, full table in `results.csv`)
+## Research questions
 
-| Model | greedy | beam + 6-gram LM | params (M) | MFLOPs / s of EMG |
-|---|---|---|---|---|
-| **CNN+biLSTM, stride 4** | **17.70** | **7.91** | 6.92 | 710 |
-| CNN+biLSTM, stride 2 | 20.73 | 10.22 | 6.92 | 1116 |
-| CNN+Transformer, stride 4 | 21.55 | 10.37 | 6.40 | 792 |
-| biLSTM | 22.33 | 11.71 | 4.56 | 1339 |
-| TDS baseline | 24.18 | 10.76 | 5.29 | 1981 |
-| GRU (bi) | 25.68 | 12.08 | 3.64 | 1110 |
-| uni-LSTM (param-matched) | 27.06 | 15.17 | 4.62 | 1355 |
-| Transformer (no downsampling)* | 70.63 | 45.34 | 4.04 | 1668 |
-| vanilla RNN (bi) | 79.58 | 56.32 | 1.80 | 651 |
+| RQ | Question | Model | Where |
+|---|---|---|---|
+| 1 | Which encoder decodes best, at what cost? | TDS, RNN/LSTM/GRU, Transformer (± conv front end) | `main` |
+| 2 | Why do vanilla RNNs and plain Transformers fail to train? | vanilla RNN, Transformer | `main` |
+| 3 | How fine a time resolution does the sequence model need? | CNN+LSTM / CNN+Transformer, stride 1–16 | `main` |
+| 4 | How much input bandwidth (sampling rate) is needed? | anchor | `exp/sampling-rate` |
+| 5 | How many electrodes, and which hand? | anchor | `exp/channels` |
+| 6 | How much training data is needed? | anchor | `exp/data-efficiency` |
 
-Bidirectional models see the whole session at test time (offline); TDS / uni-LSTM are streaming-compatible.
-Params / FLOPs / test-time context for every model: `model_stats.csv` (regenerate with `scripts/model_stats.py`).
-\* Not converged at 40 epochs (train loss 1.65 vs 0.74 with stride-4 conv; val CER 68 too, so not a test-time chunking issue). Same lr/schedule as the RNNs — needs tuning before concluding Transformers are worse.
+All CERs below are **test CER %, greedy decoding, seed 1501, 40 epochs** unless stated. Every run is a row in
+`results.csv`; params / FLOPs / test-time context of every model are in `model_stats.csv`.
+⏳ = queued or running on `nndl-vm3` (`logs/phase1/<run>`).
+
+### RQ1 — Architecture comparison
+
+Main table (⏳): TDS, CNN+biLSTM s4, CNN+Transformer s4 at **100 epochs × seeds 1501/1502/1503**, mean ± std,
+greedy and beam+LM (LM tuned on val, see Evaluation). Current 40-epoch, single-seed results:
+
+| Model | greedy | beam+LM (default params) | params (M) | MFLOPs / s EMG | test-time context |
+|---|---|---|---|---|---|
+| **CNN+biLSTM, stride 4 (anchor)** | **17.70** | **7.91** | 6.92 | 710 | whole session |
+| CNN+biLSTM, stride 2 | 20.73 | 10.22 | 6.92 | 1116 | whole session |
+| CNN+Transformer, stride 4 | 21.55 | 10.37 | 6.40 | 792 | 5.1 s chunk |
+| biLSTM | 22.33 | 11.71 | 4.56 | 1339 | whole session |
+| TDS (baseline) | 24.18 | 10.76 | 5.29 | 1981 | past 1 s |
+| GRU (bi) | 25.68 | 12.08 | 3.64 | 1110 | whole session |
+| uni-LSTM (param-matched) | 27.06 | 15.17 | 4.62 | 1355 | past only |
+| CNN+uni-LSTM, stride 2 | 30.56 | 18.52 | 4.62 | 829 | past only |
+
+Causal vs. bidirectional at the anchor's stride: CNN+uni-LSTM s4 ⏳.
+
+### RQ2 — Trainability
+
+Vanilla RNN, gradient-norm clipping (1.0) × stride-4 conv downsampling:
+
+| | no downsampling | stride 4 |
+|---|---|---|
+| no clipping | 79.58 (rerun with grad-norm logging ⏳) | ⏳ |
+| clipping | 42.71 | **20.92** |
+
+Clipping on the anchor (does it help gated cells too?) ⏳.
+Transformer without downsampling: 70.63 at 40 epochs (underfits: train loss 1.65, mostly blanks); 100 epochs ⏳.
+
+### RQ3 — Temporal resolution of the sequence model
+
+The strided conv sets the encoder's frame rate (125 Hz / stride); the input is still full-band 2 kHz EMG.
+Not the same as RQ4, which changes the input itself at a fixed 125 Hz frame rate.
+
+| stride (frame rate) | 1 (125 Hz) | 2 (62.5) | 4 (31.25) | 8 (15.6) | 16 (7.8) |
+|---|---|---|---|---|---|
+| CNN+biLSTM, kernel 4 | 25.29 | 20.73 | 17.70 | — | — |
+| CNN+biLSTM, kernel = stride | | | 17.70 | ⏳ | ⏳ |
+| CNN+Transformer | 70.63 (no conv) | 28.85 | 21.55 | ⏳ | — |
+
+Kernel 8 at stride 4 ⏳: same params as stride 8 / kernel 8 (stride effect at fixed kernel) and kernel effect at fixed stride.
+CTC stays feasible down to stride 16 (≤33 labels per 4 s window; tightest window still has 6 spare frames).
+
+### RQ4–6 — Direction branches
+
+**Base for all three: the anchor**, nothing else changed unless the sweep requires it:
+- branch from tag `anchor-v1`; `model=cnn_lstm_ctc module.conv_stride=4` (kernel 4, bidirectional, no clipping)
+- 40 epochs, seed 1501; add seeds 1502/1503 at the key points of the curve
+- reference point = the existing anchor run (val 17.43 / test 17.70); rerun it only if your change touches the default path
+- report greedy val/test CER + IER/DER/SER; beam+LM only at the two endpoints, with
+  `tune_lm.py --fixed` at the anchor's tuned LM parameters
+- log to `results/<direction>.csv` (same columns as `results.csv`)
+
+| RQ | Sweep | Keep fixed / watch out |
+|---|---|---|
+| 4 Sampling rate | 2000 (ref) / 1000 / 500 / 250 Hz: anti-alias resample after temporal jitter, before LogSpectrogram | 125 Hz frames and 32 ms windows: `hop_length = fs/125`, `n_fft = 64·fs/2000`, `in_features = (n_fft/2+1)·16`; scale SpecAugment `freq_mask_param` with the bin count (4/2/1/1) |
+| 5 Channels | (a) one hand: `to_tensor.fields=[emg_left]` or `[emg_right]`, `module.num_bands=1`, no temporal jitter; errors split by keyboard half. (b) both hands, 16/8/4/2 evenly spaced electrodes per band: `module.electrode_channels=k`, `in_features = 33k` | select electrodes **after** band rotation |
+| 6 Data | 1 / 2 / 4 / 8 / 16 (ref) train sessions, nested subsets | match total steps: scale `max_epochs`, `lr_scheduler.scheduler.warmup_epochs`, `trainer.check_val_every_n_epoch` by (all train windows / subset windows); 2–3 different subsets at 1–2 sessions |
+
+## Evaluation protocol
+
+- Splits fixed in `config/user/single_user.yaml` (16 train / 1 val / 1 test session). Select on val, report test.
+- Fixed epoch budget, no early stopping (warmup + cosine LR anneals only at the end); the best-val checkpoint is tested.
+- Train on 4 s windows; test feeds the whole session (Transformer: overlapping chunks to bound memory).
+- Beam+LM: wikitext-103 6-gram char LM. Tune `lm_weight` / `insertion_bonus` with `scripts/tune_lm.py`, which decodes
+  the **whole** val session. The built-in `decoder=ctc_beam` eval decodes val in 4 s windows, cutting LM context
+  (anchor: val 11.70 windowed vs. 8.13 whole), so it is not used for tuning.
 
 ## Setup
 
-**Data** (not in git): subject 89335547 from the course Box link
-<https://ucla.box.com/s/3xc4nwpfjfpo6ydjs94t0v2kuq37d5eg> → unzip so the 18 `.hdf5` files sit directly in `data/`.
-Splits (16 train / 1 val / 1 test) are fixed in `config/user/single_user.yaml` — don't edit.
+**Data** (not in git): subject 89335547 from <https://ucla.box.com/s/3xc4nwpfjfpo6ydjs94t0v2kuq37d5eg>;
+unzip so the 18 `.hdf5` files sit directly in `data/`.
 
-**GPU VM on GCP** (own project + $50 coupon, billing account "Billing Account for Education" — the Free Trial one can't use GPUs):
+**GPU VM on GCP** (own project, billing account "Billing Account for Education"; GPU quota is 1 per project):
 ```bash
-brew install --cask gcloud-cli && gcloud auth login && gcloud config set project <PROJECT_ID>
-bash scripts/gcp/find_gpu_vm.sh          # finds a zone with a free T4 (else L4) and creates the VM
-gcloud config set compute/zone <ZONE>  &&  gcloud compute ssh nndl-vm
+gcloud auth login && gcloud config set project <PROJECT_ID>
+bash scripts/gcp/find_gpu_vm.sh               # finds a zone with a free T4/L4 and creates the VM
+gcloud config set compute/zone <ZONE> && gcloud compute ssh nndl-vm
 # on the VM:
 sudo apt-get install -y gh && gh auth login && gh auth setup-git
 gh repo clone rhine-yangrui/emg2qwerty-c247 ~/emg2qwerty && cd ~/emg2qwerty
-bash scripts/gcp/setup_vm.sh             # venv + deps + kenlm + sanity check
+bash scripts/gcp/setup_vm.sh                  # venv + deps + kenlm + sanity check
 ```
-Upload data from your laptop with `gcloud compute scp 89335547.zip nndl-vm:~/` (slow from home, ~4 h) and unzip into `data/`.
-**Stop the VM when idle**: `gcloud compute instances stop nndl-vm` (T4 ≈ $0.54/h, L4 ≈ $0.85/h).
-If `start` fails with `ZONE_RESOURCE_POOL_EXHAUSTED`, snapshot the disk and recreate elsewhere:
-`SNAPSHOT=<snap> VM_NAME=<new> bash scripts/gcp/find_gpu_vm.sh`.
+Upload data with `gcloud compute scp 89335547.zip nndl-vm:~/` (~4 h from home) and unzip into `data/`.
+Stop the VM when idle (`gcloud compute instances stop nndl-vm`). On `ZONE_RESOURCE_POOL_EXHAUSTED`, snapshot the
+disk and recreate: `SNAPSHOT=<snap> VM_NAME=<new> bash scripts/gcp/find_gpu_vm.sh`.
 
 ## Run
 
 ```bash
-python -m emg2qwerty.train user=single_user model=<tds_conv_ctc|rnn_ctc|lstm_ctc|gru_ctc|lstm_uni_ctc|cnn_lstm_ctc|transformer_ctc|cnn_transformer_ctc> trainer.max_epochs=40
-# override any hyperparameter on the command line, e.g. module.conv_stride=4 module.bidirectional=false
-
-# re-evaluate a checkpoint with beam search + LM (quote the path: '=' in the filename breaks Hydra)
-python -m emg2qwerty.train user=single_user model=<same model> train=False decoder=ctc_beam \
-  'checkpoint="/abs/path/logs/<date>/<time>/checkpoints/epoch=39-step=4800.ckpt"'
+python -m emg2qwerty.train user=single_user model=cnn_lstm_ctc module.conv_stride=4 trainer.max_epochs=40
+python scripts/tune_lm.py /abs/path/epoch=XX.ckpt cnn_lstm_ctc module.conv_stride=4 [--fixed W B]
+python scripts/model_stats.py [model overrides...] [--csv model_stats.csv]
 ```
-Outputs go to `logs/<date>/<time>/` (git-ignored). Run long jobs in `tmux`. ~1 min/epoch on a T4 for TDS.
-
-```bash
-# params, MFLOPs per second of EMG, test-time context (CPU is enough; LSTM FLOPs are analytic)
-python scripts/model_stats.py [--csv model_stats.csv]            # all models
-python scripts/model_stats.py cnn_lstm_ctc module.conv_stride=8   # one ad-hoc config
-
-# tune lm_weight / insertion_bonus on the WHOLE val session, then decode test once
-python scripts/tune_lm.py /abs/path/to/checkpoint.ckpt cnn_lstm_ctc module.conv_stride=4
-python scripts/tune_lm.py /abs/path/to/checkpoint.ckpt cnn_lstm_ctc module.conv_stride=4 --fixed 2 2  # no grid
-```
-`tune_lm.py` caches emissions and writes `results.json` to `<run dir>/lm_tuning/`. The default
-`decoder=ctc_beam` eval decodes val in independent 4 s windows (LM context cut at each window), so
-its val CER is pessimistic and not suitable for tuning.
+Models: `tds_conv_ctc`, `rnn_ctc`, `lstm_ctc`, `gru_ctc`, `lstm_uni_ctc`, `cnn_lstm_ctc`, `transformer_ctc`,
+`cnn_transformer_ctc`. Outputs go to `logs/` (git-ignored); run long jobs in `tmux`.
+RQ1–3 runs: `scripts/gcp/launch_phase1.sh`; their LM tuning: `scripts/gcp/phase1_lm.sh`.
 
 ## Code
 
 | File | Contents |
 |---|---|
-| `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule` (baseline); `RNNCTCModule` (RNN/LSTM/GRU, optional strided-conv front end); `TransformerCTCModule` |
-| `emg2qwerty/modules.py` | blocks: `SpectrogramNorm`, rotation-invariant MLP, `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder` (chunked on long inputs), `TemporalConvDownsample` |
+| `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule`, `RNNCTCModule`, `TransformerCTCModule` (all take `num_bands` / `electrode_channels`) |
+| `emg2qwerty/modules.py` | `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder`, `TemporalConvDownsample`, front-end blocks |
 | `emg2qwerty/transforms.py` | log-spectrogram + augmentations |
 | `config/model/*.yaml` | one file per model |
-| `scripts/model_stats.py` / `scripts/tune_lm.py` | params + FLOPs table / LM hyperparameter tuning (see Run) |
-| `scripts/gcp/launch_phase1.sh` | the pre-branch runs (100-epoch main table, 3 seeds; RNN + grad clipping) |
+| `scripts/` | `model_stats.py`, `tune_lm.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
 
-Pipeline: 2 kHz EMG, 4 s windows → log-spectrogram (125 Hz frames) → model → per-frame char/blank log-probs → CTC loss → greedy or beam+LM decoding → CER.
-**If your model downsamples in time**, override `emission_lengths()` in the LightningModule (see `RNNCTCModule`) so CTC gets correct output lengths.
+A model that downsamples in time must override `emission_lengths()` (see `RNNCTCModule`).
 
 ## Team rules
 
-- `main` must always run; develop on a branch, merge when it works.
-- Fair comparisons: seed 1501, 40 epochs, same splits; change one thing at a time; select on val, report test.
-  Fixed epoch budget, no early stopping (the cosine LR only anneals at the end; the best-val checkpoint is used anyway).
-- Never commit data / checkpoints / logs. **Log every finished run as a row in `results.csv`** (with commit hash,
-  `seed`, `params_M`, `MFLOPs_per_s` from `scripts/model_stats.py`).
-- Main table (TDS, CNN+biLSTM s4, CNN+Transformer s4): 100 epochs, seeds 1501/1502/1503, mean ± std;
-  beam+LM with `lm_weight` / `insertion_bonus` tuned on val (seed 1501 checkpoint) via `tune_lm.py`.
-
-### Direction branches (sampling rate / channels / data efficiency)
-- Branch from tag `anchor-v1`: `exp/sampling-rate`, `exp/channels`, `exp/data-efficiency`.
-- Anchor recipe: `model=cnn_lstm_ctc module.conv_stride=4`, 40 epochs, seed 1501 for sweeps; add seeds 1502/1503 at key points.
-- Prefer adding transforms / configs / scripts over editing shared code. Log to `results/<direction>.csv`
-  (same columns as `results.csv`) so merges don't conflict.
-- Sampling rate: anti-alias low-pass before decimating; adjust `n_fft` / `hop_length` to keep 125 Hz frames;
-  `in_features = (n_fft // 2 + 1) * electrode_channels`.
-- Channels: modules take `num_bands` / `electrode_channels` (defaults 2 / 16). Single-hand models + per-key error
-  split by keyboard half; per band keep 16/8/4/2 **evenly spaced** electrodes (`RandomBandRotation` offsets must match).
-- Data efficiency: 1/2/4/8/16 train sessions with `max_epochs` scaled by 16/n so the number of steps stays ~constant
-  (the one place epochs are not fixed).
+- `main` always runs; develop on a branch. Never commit data / checkpoints / logs.
+- Change one thing at a time. Log every finished run (commit, seed, `params_M`, `MFLOPs_per_s`).
 
 ## Citation
 
