@@ -1,0 +1,20 @@
+# @package _global_
+# Same front end as tds_conv_ctc + Transformer encoder (~same params as the biLSTM).
+module:
+  _target_: emg2qwerty.lightning.TransformerCTCModule
+  in_features: 528  # freq * channels = (n_fft // 2 + 1) * 16
+  mlp_features: [384]
+  d_model: 256
+  nhead: 4
+  num_layers: 4
+  dim_feedforward: 1024
+  dropout: 0.1
+  # Encoder frames (125 Hz here). A training window (~626 frames) fits in one chunk;
+  # full test sessions are encoded in overlapping chunks to bound attention memory.
+  chunk_len: 640
+  chunk_context: 120
+
+datamodule:
+  _target_: emg2qwerty.lightning.WindowedEMGDataModule
+  window_length: 8000  # 4 sec windows for 2kHz EMG
+  padding: [1800, 200]  # 900ms past context, 100ms future context

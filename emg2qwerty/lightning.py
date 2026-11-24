@@ -27,6 +27,7 @@ from emg2qwerty.modules import (
     RNNEncoder,
     TemporalConvDownsample,
     TDSConvEncoder,
+    TransformerEncoder,
 )
 from emg2qwerty.transforms import Transform
 
@@ -284,7 +285,9 @@ class TDSConvCTCModule(pl.LightningModule):
 
 class RNNCTCModule(TDSConvCTCModule):
     """Same front end, loss, decoding and metrics as `TDSConvCTCModule`, but
-    the TDS conv encoder is replaced by a recurrent encoder (RNN/LSTM/GRU)."""
+    the TDS conv encoder is replaced by a recurrent encoder (RNN/LSTM/GRU).
+    Optionally a strided conv (`conv_channels`, `conv_kernel`, `conv_stride`)
+    downsamples in time before the encoder."""
 
     def __init__(
         self,
@@ -302,14 +305,30 @@ class RNNCTCModule(TDSConvCTCModule):
         conv_kernel: int = 1,
         conv_stride: int = 1,
     ) -> None:
+        self._init_hparams(locals())
+        self._build(
+            in_features, mlp_features, conv_channels, conv_kernel, conv_stride, decoder,
+            make_encoder=lambda nf: RNNEncoder(
+                num_features=nf,
+                cell_type=cell_type,
+                hidden_size=hidden_size,
+                num_layers=num_layers,
+                bidirectional=bidirectional,
+                dropout=dropout,
+            ),
+        )
+
+    def _init_hparams(self, local_vars: dict) -> None:
         # Skip TDSConvCTCModule.__init__ (it builds the TDS model). Pass hparams
         # explicitly: Lightning's frame inspection can't find them in this case.
-        hparams = dict(locals())
-        for k in ("self", "__class__"):
-            hparams.pop(k, None)
+        hparams = {k: v for k, v in local_vars.items() if k not in ("self", "__class__")}
         pl.LightningModule.__init__(self)
         self.save_hyperparameters(hparams)
 
+    def _build(
+        self, in_features, mlp_features, conv_channels, conv_kernel, conv_stride, decoder,
+        make_encoder,
+    ) -> None:
         num_features = self.NUM_BANDS * mlp_features[-1]
         front: list[nn.Module] = [
             SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
@@ -329,14 +348,7 @@ class RNNCTCModule(TDSConvCTCModule):
             num_features = conv_channels
         self.model = nn.Sequential(
             *front,
-            RNNEncoder(
-                num_features=num_features,
-                cell_type=cell_type,
-                hidden_size=hidden_size,
-                num_layers=num_layers,
-                bidirectional=bidirectional,
-                dropout=dropout,
-            ),
+            make_encoder(num_features),
             nn.Linear(num_features, charset().num_classes),
             nn.LogSoftmax(dim=-1),
         )
@@ -360,3 +372,42 @@ class RNNCTCModule(TDSConvCTCModule):
         return torch.div(
             input_lengths - self.conv_kernel, self.conv_stride, rounding_mode="floor"
         ) + 1
+
+
+class TransformerCTCModule(RNNCTCModule):
+    """Like `RNNCTCModule` (same front end, optional strided conv, CTC), with a
+    Transformer encoder instead of the recurrent one. `chunk_len` and
+    `chunk_context` are in encoder frames (i.e. after any downsampling)."""
+
+    def __init__(
+        self,
+        in_features: int,
+        mlp_features: Sequence[int],
+        d_model: int,
+        nhead: int,
+        num_layers: int,
+        dim_feedforward: int,
+        dropout: float,
+        chunk_len: int,
+        chunk_context: int,
+        optimizer: DictConfig,
+        lr_scheduler: DictConfig,
+        decoder: DictConfig,
+        conv_channels: int | None = None,
+        conv_kernel: int = 1,
+        conv_stride: int = 1,
+    ) -> None:
+        self._init_hparams(locals())
+        self._build(
+            in_features, mlp_features, conv_channels, conv_kernel, conv_stride, decoder,
+            make_encoder=lambda nf: TransformerEncoder(
+                num_features=nf,
+                d_model=d_model,
+                nhead=nhead,
+                num_layers=num_layers,
+                dim_feedforward=dim_feedforward,
+                dropout=dropout,
+                chunk_len=chunk_len,
+                chunk_context=chunk_context,
+            ),
+        )

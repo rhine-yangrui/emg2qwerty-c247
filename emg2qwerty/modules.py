@@ -341,3 +341,67 @@ class TemporalConvDownsample(nn.Module):
         x = inputs.permute(1, 2, 0)  # (N, C, T)
         x = self.act(self.conv(x)).permute(2, 0, 1)  # (T', N, C')
         return self.layer_norm(x)
+
+
+class TransformerEncoder(nn.Module):
+    """Pre-LN Transformer encoder with sinusoidal positions.
+    (T, N, num_features) -> (T, N, num_features), no change in length.
+
+    Full self-attention is O(T^2) in memory, and test sessions are fed whole
+    (tens of thousands of frames). Inputs longer than `chunk_len` frames are
+    therefore encoded in overlapping chunks: each chunk sees `chunk_context`
+    extra frames on each side and only its centre is kept. Training windows
+    should fit in a single chunk so train and test see the same context size.
+    """
+
+    def __init__(
+        self,
+        num_features: int,
+        d_model: int = 256,
+        nhead: int = 4,
+        num_layers: int = 4,
+        dim_feedforward: int = 1024,
+        dropout: float = 0.1,
+        chunk_len: int = 640,
+        chunk_context: int = 120,
+    ) -> None:
+        super().__init__()
+        assert chunk_len > 2 * chunk_context
+        self.chunk_len, self.chunk_context = chunk_len, chunk_context
+        self.in_proj = nn.Linear(num_features, d_model)
+        layer = nn.TransformerEncoderLayer(
+            d_model, nhead, dim_feedforward, dropout, norm_first=True
+        )  # (T, N, E) since batch_first=False
+        self.encoder = nn.TransformerEncoder(
+            layer, num_layers, norm=nn.LayerNorm(d_model), enable_nested_tensor=False
+        )
+        self.out_proj = nn.Linear(d_model, num_features)
+        self.layer_norm = nn.LayerNorm(num_features)
+        self.d_model = d_model
+
+    def _positions(self, T: int, device: torch.device) -> torch.Tensor:
+        pos = torch.arange(T, device=device, dtype=torch.float32)[:, None]
+        freq = torch.exp(
+            torch.arange(0, self.d_model, 2, device=device, dtype=torch.float32)
+            * (-torch.log(torch.tensor(10000.0)) / self.d_model)
+        )
+        pe = torch.zeros(T, self.d_model, device=device)
+        pe[:, 0::2] = torch.sin(pos * freq)
+        pe[:, 1::2] = torch.cos(pos * freq)
+        return pe[:, None, :]  # (T, 1, d_model)
+
+    def _encode(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.in_proj(x) + self._positions(x.shape[0], x.device)
+        return self.layer_norm(self.out_proj(self.encoder(x)))
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        T = inputs.shape[0]
+        if T <= self.chunk_len:
+            return self._encode(inputs)
+        hop, ctx = self.chunk_len - 2 * self.chunk_context, self.chunk_context
+        outs = []
+        for start in range(0, T, hop):
+            a, b = max(0, start - ctx), min(T, start + hop + ctx)
+            y = self._encode(inputs[a:b])
+            outs.append(y[start - a : start - a + min(hop, T - start)])
+        return torch.cat(outs, dim=0)
