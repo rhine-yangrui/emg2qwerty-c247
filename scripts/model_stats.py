@@ -43,12 +43,20 @@ MODELS: dict[str, tuple[str, list[str]]] = {
     "cnn_lstm_s4": ("cnn_lstm_ctc", ["module.conv_stride=4"]),
     "cnn_lstm_s2_uni": ("cnn_lstm_ctc", ["module.bidirectional=false"]),
     "cnn_rnn_s4": ("cnn_lstm_ctc", ["module.cell_type=rnn", "module.conv_stride=4"]),
+    "cnn_lstm_s4_uni": ("cnn_lstm_ctc", ["module.conv_stride=4", "module.bidirectional=false"]),
+    "cnn_lstm_s4_k8": ("cnn_lstm_ctc", ["module.conv_stride=4", "module.conv_kernel=8"]),
+    "cnn_lstm_s8_k8": ("cnn_lstm_ctc", ["module.conv_stride=8", "module.conv_kernel=8"]),
+    "cnn_lstm_s16_k16": ("cnn_lstm_ctc", ["module.conv_stride=16", "module.conv_kernel=16"]),
     "tf": ("transformer_ctc", []),
     "cnn_tf_s2": (
         "cnn_transformer_ctc",
         ["module.conv_stride=2", "module.chunk_len=320", "module.chunk_context=60"],
     ),
     "cnn_tf_s4": ("cnn_transformer_ctc", []),
+    "cnn_tf_s8_k8": (
+        "cnn_transformer_ctc",
+        ["module.conv_stride=8", "module.conv_kernel=8", "module.chunk_len=80", "module.chunk_context=15"],
+    ),
 }
 
 GATES = {"LSTM": 4, "GRU": 3, "RNN_TANH": 1, "RNN_RELU": 1}  # keyed by nn.RNNBase.mode

@@ -21,56 +21,73 @@ All CERs below are **test CER %, greedy decoding, seed 1501, 40 epochs** unless 
 
 ### RQ1 — Architecture comparison
 
-Main table (⏳): TDS, CNN+biLSTM s4, CNN+Transformer s4 at **100 epochs × seeds 1501/1502/1503**, mean ± std,
-greedy and beam+LM (LM tuned on val, see Evaluation). Current 40-epoch, single-seed results:
+Main table: **100 epochs, seeds 1501/1502/1503**, test CER mean ± std. Beam+LM parameters tuned per model on the
+whole val session (seed 1501), then fixed for the other seeds.
 
-| Model | greedy | beam+LM (default params) | params (M) | MFLOPs / s EMG | test-time context |
+| Model | greedy | beam+LM (lm_weight, bonus) | params (M) | MFLOPs / s EMG | test-time context |
 |---|---|---|---|---|---|
-| **CNN+biLSTM, stride 4 (anchor)** | **17.70** | **7.91** | 6.92 | 710 | whole session |
+| **CNN+Transformer, stride 4** | **13.72 ± 0.44** | **7.06 ± 0.24** (2, 3) | 6.40 | 792 | 5.1 s chunk |
+| CNN+biLSTM, stride 4 | 14.48 ± 0.51 | 8.60 ± 0.54 (2, 2) | 6.92 | 710 | whole session |
+| TDS (baseline) | 21.78, 21.52, ⏳ | ⏳ | 5.29 | 1981 | past 1 s |
+
+40 epochs, seed 1501 (all models):
+
+| Model | greedy | beam+LM (default 2, 2) | params (M) | MFLOPs / s EMG | test-time context |
+|---|---|---|---|---|---|
+| CNN+biLSTM s4 + grad clipping (**anchor-v2**) | **15.69** | | 6.92 | 710 | whole session |
+| CNN+biLSTM, stride 4 | 17.70 | 7.91 | 6.92 | 710 | whole session |
 | CNN+biLSTM, stride 2 | 20.73 | 10.22 | 6.92 | 1116 | whole session |
 | CNN+Transformer, stride 4 | 21.55 | 10.37 | 6.40 | 792 | 5.1 s chunk |
 | biLSTM | 22.33 | 11.71 | 4.56 | 1339 | whole session |
 | TDS (baseline) | 24.18 | 10.76 | 5.29 | 1981 | past 1 s |
 | GRU (bi) | 25.68 | 12.08 | 3.64 | 1110 | whole session |
+| CNN+uni-LSTM, stride 4 | 26.15 | | 4.62 | 567 | past only |
 | uni-LSTM (param-matched) | 27.06 | 15.17 | 4.62 | 1355 | past only |
 | CNN+uni-LSTM, stride 2 | 30.56 | 18.52 | 4.62 | 829 | past only |
 
-Causal vs. bidirectional at the anchor's stride: CNN+uni-LSTM s4 ⏳.
+40 epochs is far from converged: 100 epochs gains 3–8 points for every model, and the ranking of the two
+stride-4 hybrids flips (CNN+Transformer wins on all 3 seeds).
 
 ### RQ2 — Trainability
 
-Vanilla RNN, gradient-norm clipping (1.0) × stride-4 conv downsampling:
+Vanilla RNN, gradient-norm clipping (1.0) × stride-4 conv downsampling (40 epochs):
 
 | | no downsampling | stride 4 |
 |---|---|---|
-| no clipping | 79.58 (rerun with grad-norm logging ⏳) | ⏳ |
-| clipping | 42.71 | **20.92** |
+| no clipping | 79.57 | 24.72 |
+| clipping | 42.70 | **20.92** |
 
-Clipping on the anchor (does it help gated cells too?) ⏳.
-Transformer without downsampling: 70.63 at 40 epochs (underfits: train loss 1.65, mostly blanks); 100 epochs ⏳.
+Shorter sequences do most of the work; clipping helps on top. Clipping also helps the gated anchor
+(CNN+biLSTM s4: 17.70 → 15.69). Transformer without downsampling: 70.63 at 40 epochs (mostly blanks) but
+17.87 at 100 epochs, i.e. slow convergence rather than an architectural failure.
 
 ### RQ3 — Temporal resolution of the sequence model
 
 The strided conv sets the encoder's frame rate (125 Hz / stride); the input is still full-band 2 kHz EMG.
-Not the same as RQ4, which changes the input itself at a fixed 125 Hz frame rate.
+Not the same as RQ4, which changes the input itself at a fixed 125 Hz frame rate. 40 epochs.
 
 | stride (frame rate) | 1 (125 Hz) | 2 (62.5) | 4 (31.25) | 8 (15.6) | 16 (7.8) |
 |---|---|---|---|---|---|
 | CNN+biLSTM, kernel 4 | 25.29 | 20.73 | 17.70 | — | — |
-| CNN+biLSTM, kernel = stride | | | 17.70 | ⏳ | ⏳ |
-| CNN+Transformer | 70.63 (no conv) | 28.85 | 21.55 | ⏳ | — |
+| CNN+biLSTM, kernel = stride | | | 17.70 | 17.09 | 21.35 |
+| CNN+biLSTM, kernel 8 | | | 18.13 | 17.09 | |
+| CNN+Transformer (kernel 4; = stride at 8) | 70.63 (no conv) | 28.85 | 21.55 | 19.19 | |
 
-Kernel 8 at stride 4 ⏳: same params as stride 8 / kernel 8 (stride effect at fixed kernel) and kernel effect at fixed stride.
-CTC stays feasible down to stride 16 (≤33 labels per 4 s window; tightest window still has 6 spare frames).
+Kernel size barely matters (stride 4: 17.70 with kernel 4 vs 18.13 with kernel 8); performance is flat from
+31 to 15.6 Hz and breaks at 7.8 Hz. CTC is still feasible at stride 16 (≤33 labels per 4 s window; the
+tightest window has 6 spare frames). Conv params grow with the kernel (6.9 / 9.3 / 14.0 M for kernel 4 / 8 / 16).
 
 ### RQ4–6 — Direction branches
 
-**Base for all three: the anchor**, nothing else changed unless the sweep requires it:
-- branch from tag `anchor-v1`; `model=cnn_lstm_ctc module.conv_stride=4` (kernel 4, bidirectional, no clipping)
+**Base for all three: anchor-v2** = CNN+biLSTM stride 4 + gradient clipping, nothing else changed unless the
+sweep requires it:
+- branch from tag `anchor-v2`; `model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0`
+  (kernel 4, bidirectional)
 - 40 epochs, seed 1501; add seeds 1502/1503 at the key points of the curve
-- reference point = the existing anchor run (val 17.43 / test 17.70); rerun it only if your change touches the default path
+- reference point = the existing anchor-v2 run (val 14.53 / test 15.69); rerun it only if your change touches the
+  default path
 - report greedy val/test CER + IER/DER/SER; beam+LM only at the two endpoints, with
-  `tune_lm.py --fixed` at the anchor's tuned LM parameters
+  `tune_lm.py --fixed 2 2` (tuned for CNN+biLSTM s4)
 - log to `results/<direction>.csv` (same columns as `results.csv`)
 
 | RQ | Sweep | Keep fixed / watch out |
@@ -110,7 +127,7 @@ disk and recreate: `SNAPSHOT=<snap> VM_NAME=<new> bash scripts/gcp/find_gpu_vm.s
 ## Run
 
 ```bash
-python -m emg2qwerty.train user=single_user model=cnn_lstm_ctc module.conv_stride=4 trainer.max_epochs=40
+python -m emg2qwerty.train user=single_user model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0 trainer.max_epochs=40  # anchor-v2
 python scripts/tune_lm.py /abs/path/epoch=XX.ckpt cnn_lstm_ctc module.conv_stride=4 [--fixed W B]
 python scripts/model_stats.py [model overrides...] [--csv model_stats.csv]
 ```
