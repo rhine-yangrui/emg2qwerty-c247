@@ -99,14 +99,17 @@ case "$mode" in
     for w in "${waits[@]}"; do
       until [[ -f "logs/phase1/$w.done" ]]; do sleep 60; done
     done
-    sleep 30  # let the finished processes release GPU memory
     for name in "$@"; do
+      # Full-session test passes and LM-tuning forwards spike GPU memory; only start a run
+      # when >= 6 GB is free, then give it 90 s to allocate before the next one.
+      until (( $(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1) >= 6000 )); do sleep 30; done
       # move the failed attempt aside so the run starts fresh
       mkdir -p logs/phase1/_failed
       for f in "logs/phase1/$name" "logs/phase1/$name.out" "logs/phase1/$name.done"; do
         [[ -e "$f" ]] && mv "$f" "logs/phase1/_failed/$(basename "$f").$(date +%s)"
       done
       launch_one "$name"
+      sleep 90
     done
     ;;
   *)
