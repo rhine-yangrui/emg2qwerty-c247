@@ -34,7 +34,7 @@ whole val session (seed 1501), then fixed for the other seeds.
 
 | Model | greedy | beam+LM (default 2, 2) | params (M) | MFLOPs / s EMG | test-time context |
 |---|---|---|---|---|---|
-| CNN+biLSTM s4 + grad clipping (**anchor-v2**) | **15.69** | | 6.92 | 710 | whole session |
+| CNN+biLSTM s4 + grad clipping (**anchor**) | **15.69** | | 6.92 | 710 | whole session |
 | CNN+biLSTM, stride 4 | 17.70 | 7.91 | 6.92 | 710 | whole session |
 | CNN+biLSTM, stride 2 | 20.73 | 10.22 | 6.92 | 1116 | whole session |
 | CNN+Transformer, stride 4 | 21.55 | 10.37 | 6.40 | 792 | 5.1 s chunk |
@@ -79,12 +79,12 @@ tightest window has 6 spare frames). Conv params grow with the kernel (6.9 / 9.3
 
 ### RQ4–6 — Direction branches
 
-**Base for all three: anchor-v2** = CNN+biLSTM stride 4 + gradient clipping, nothing else changed unless the
+**Base for all three: the anchor** = CNN+biLSTM stride 4 + gradient clipping, nothing else changed unless the
 sweep requires it:
-- branch from tag `anchor-v2`; `model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0`
+- branch from tag `anchor`; `model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0`
   (kernel 4, bidirectional)
 - 40 epochs, seed 1501; add seeds 1502/1503 at the key points of the curve
-- reference point = the existing anchor-v2 run (val 14.53 / test 15.69); rerun it only if your change touches the
+- reference point = the existing anchor run (val 14.53 / test 15.69); rerun it only if your change touches the
   default path
 - report greedy val/test CER + IER/DER/SER; beam+LM only at the two endpoints, with
   `tune_lm.py --fixed 2 2` (tuned for CNN+biLSTM s4)
@@ -127,7 +127,7 @@ disk and recreate: `SNAPSHOT=<snap> VM_NAME=<new> bash scripts/gcp/find_gpu_vm.s
 ## Run
 
 ```bash
-python -m emg2qwerty.train user=single_user model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0 trainer.max_epochs=40  # anchor-v2
+python -m emg2qwerty.train user=single_user model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0 trainer.max_epochs=40  # anchor
 python scripts/tune_lm.py /abs/path/epoch=XX.ckpt cnn_lstm_ctc module.conv_stride=4 [--fixed W B]
 python scripts/model_stats.py [model overrides...] [--csv model_stats.csv]
 ```
