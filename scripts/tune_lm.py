@@ -10,7 +10,8 @@ Usage (from the repo root, on the VM):
     python scripts/tune_lm.py CKPT cnn_lstm_ctc module.conv_stride=4 --fixed 2 2   # no grid: decode val+test at (2, 2)
 Model config + overrides are only used to find the LightningModule class and the
 val transforms; weights and architecture hparams come from the checkpoint.
-Results go to <run dir>/lm_tuning/ (emissions.npz, results.json).
+Results go to <run dir>/lm_tuning/ (emissions.npz, results.json). Re-running with other
+--lm-weights / --insertion-bonuses adds those points to results.json and re-picks the best.
 """
 
 from __future__ import annotations
@@ -78,7 +79,7 @@ def main() -> None:
     p.add_argument("model")
     p.add_argument("overrides", nargs="*")
     p.add_argument("--lm-weights", type=float, nargs="+", default=[1.0, 2.0, 3.0])
-    p.add_argument("--insertion-bonuses", type=float, nargs="+", default=[0.0, 1.0, 2.0])
+    p.add_argument("--insertion-bonuses", type=float, nargs="+", default=[1.0, 2.0, 3.0])
     p.add_argument("--fixed", type=float, nargs=2, metavar=("LM_WEIGHT", "BONUS"),
                    help="skip the grid; decode val and test at these values")
     p.add_argument("--workers", type=int, default=min(9, os.cpu_count() or 1))
@@ -115,12 +116,20 @@ def main() -> None:
         np.savez(cache, val=np.array(val, dtype=object), test=np.array(test, dtype=object))
         print(f"cached emissions -> {cache}")
 
+    # Re-running with new grid points extends results.json: earlier points are kept, not re-decoded.
+    prev = []
+    if not args.fixed and (out_dir / "results.json").exists():
+        prev = json.loads((out_dir / "results.json").read_text())["val_grid"]
+    done = {(r["lm_weight"], r["insertion_bonus"]) for r in prev}
     if args.fixed:
         grid = [tuple(args.fixed)]
     else:
-        grid = list(itertools.product(args.lm_weights, args.insertion_bonuses))
-    with Pool(min(args.workers, len(grid))) as pool:
-        val_results = pool.map(decode_cer, [(dec_cfg, w, b, val) for w, b in grid])
+        grid = [g for g in itertools.product(args.lm_weights, args.insertion_bonuses) if g not in done]
+    new = []
+    if grid:
+        with Pool(min(args.workers, len(grid))) as pool:
+            new = pool.map(decode_cer, [(dec_cfg, w, b, val) for w, b in grid])
+    val_results = sorted(prev + new, key=lambda r: (r["lm_weight"], r["insertion_bonus"]))
     for r in val_results:
         print("val ", r)
     best = min(val_results, key=lambda r: r["CER"])
