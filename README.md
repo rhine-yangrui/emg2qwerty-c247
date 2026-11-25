@@ -8,7 +8,7 @@ Course requirement: ≥1 recurrent model vs. the TDS baseline (RQ1–3) + ≥1 e
 
 | RQ | Question | Model | Where |
 |---|---|---|---|
-| 1 | Which encoder decodes best, at what cost? | TDS, RNN/LSTM/GRU, Transformer (± conv front end) | `main` |
+| 1 | Which encoder decodes best, at what cost, and why? | TDS, RNN/LSTM/GRU, Transformer (± conv front end) | `main` |
 | 2 | Why do vanilla RNNs and plain Transformers fail to train? | vanilla RNN, Transformer | `main` |
 | 3 | How fine a time resolution does the sequence model need? | CNN+LSTM / CNN+Transformer, stride 1–16 | `main` |
 | 4 | How much input bandwidth (sampling rate) is needed? | anchor | `exp/sampling-rate` |
@@ -29,6 +29,33 @@ whole val session (seed 1501), then fixed for the other seeds.
 | **CNN+Transformer, stride 4** | **13.72 ± 0.44** | **7.06 ± 0.24** (2, 3) | 6.40 | 792 | 5.1 s chunk |
 | CNN+biLSTM, stride 4 | 14.48 ± 0.51 | 8.60 ± 0.54 (2, 2) | 6.92 | 710 | whole session |
 | TDS (baseline) | 21.72 ± 0.17 | 13.86 ± 0.14 (2, 3) | 5.29 | 1981 | past 1 s |
+| CNN+TDS, stride 4 | 22.22 ± 0.12 | 13.71 ± 0.38 (2, 3) | 7.60 | 768 | past 0.93 s |
+| CNN+uni-LSTM, stride 4 (seed 1501 only) | 21.20 | 11.65 (2, 4) | 4.62 | 567 | past only |
+
+What explains the gap between the hybrids and TDS:
+
+- **Not the conv front end / downsampling.** CNN+TDS s4 has the same front end and frame rate as the hybrids and
+  a matched receptive field, yet is no better than TDS (22.22 vs. 21.72 greedy).
+- **Not long context.** The biLSTM only needs ~1 s on each side (chunked inference below), about the TDS
+  receptive field. The gain comes from the recurrent/attention encoder itself.
+- **Future context is worth ~7 points greedy.** The causal CNN+uni-LSTM (streamable) only matches TDS greedy
+  (21.20) but gains more from the LM (11.65 vs. 13.86).
+
+**Chunked inference** (`scripts/chunked_eval.py`): the CNN+biLSTM s4 100-epoch checkpoints, encoder applied at
+test time in overlapping chunks (chunk : context per side, in 31.25 Hz frames), greedy test CER:
+
+| chunk : context | chunk length | context per side | test CER (3 seeds) | test DER (seed 1501) |
+|---|---|---|---|---|
+| whole session (default) | – | – | 14.49 ± 0.51 | 2.7 |
+| 160 : 30 (the Transformer's setting) | 5.1 s | 0.96 s | 14.40 ± 0.72 | 2.6 |
+| 80 : 15 | 2.6 s | 0.48 s | 32.25 ± 0.48 | 23.3 |
+| 40 : 8 | 1.3 s | 0.26 s | 79.58 ± 1.52 | 78.8 |
+| 80 : 30 (seed 1501) | 2.6 s | 0.96 s | 14.48 | 2.7 |
+| 160 : 8 (seed 1501) | 5.1 s | 0.26 s | 24.88 | 15.0 |
+
+Context per side, not chunk length, is what matters: ~1 s each side recovers whole-session accuracy, and less
+context fails almost purely by deletions. So the CNN+Transformer (5.1 s chunks) vs. CNN+biLSTM (whole session)
+comparison above is not confounded by the different test protocols.
 
 40 epochs, seed 1501 (all models):
 
@@ -139,11 +166,11 @@ RQ1–3 runs: `scripts/gcp/launch_phase1.sh`; their LM tuning: `scripts/gcp/phas
 
 | File | Contents |
 |---|---|
-| `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule`, `RNNCTCModule`, `TransformerCTCModule` (all take `num_bands` / `electrode_channels`) |
-| `emg2qwerty/modules.py` | `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder`, `TemporalConvDownsample`, front-end blocks |
+| `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule`, `RNNCTCModule`, `TransformerCTCModule`, `CNNTDSCTCModule` (all take `num_bands` / `electrode_channels`) |
+| `emg2qwerty/modules.py` | `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder`, `TemporalConvDownsample`, `chunked_forward`, front-end blocks |
 | `emg2qwerty/transforms.py` | log-spectrogram + augmentations |
 | `config/model/*.yaml` | one file per model |
-| `scripts/` | `model_stats.py`, `tune_lm.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
+| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
 
 A model that downsamples in time must override `emission_lengths()` (see `RNNCTCModule`).
 
