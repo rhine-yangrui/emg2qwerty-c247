@@ -17,7 +17,7 @@ Course requirement: ≥1 recurrent model vs. the TDS baseline (RQ1–3) + ≥1 e
 
 All CERs below are **test CER %, greedy decoding, seed 1501, 40 epochs** unless stated. Every run is a row in
 `results.csv`; params / FLOPs / test-time context of every model are in `model_stats.csv`.
-⏳ = queued or running on `nndl-vm3` (`logs/phase1/<run>`).
+Phase-1 logs and checkpoints: `nndl-vm3:~/emg2qwerty/logs/phase1/<run>`.
 
 ### RQ1 — Architecture comparison
 
@@ -28,7 +28,7 @@ whole val session (seed 1501), then fixed for the other seeds.
 |---|---|---|---|---|---|
 | **CNN+Transformer, stride 4** | **13.72 ± 0.44** | **7.06 ± 0.24** (2, 3) | 6.40 | 792 | 5.1 s chunk |
 | CNN+biLSTM, stride 4 | 14.48 ± 0.51 | 8.60 ± 0.54 (2, 2) | 6.92 | 710 | whole session |
-| TDS (baseline) | 21.78, 21.52, ⏳ | ⏳ | 5.29 | 1981 | past 1 s |
+| TDS (baseline) | 21.72 ± 0.17 | 13.86 ± 0.14 (2, 3) | 5.29 | 1981 | past 1 s |
 
 40 epochs, seed 1501 (all models):
 
