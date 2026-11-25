@@ -1,5 +1,6 @@
 name,model,overrides,params_M,MFLOPs_per_s,frame_rate_hz,test_context,note
 tds,tds_conv_ctc,,5.293,1981.0,125.0,conv receptive field 1.00 s,
+cnn_tds_s4,cnn_tds_ctc,,7.6,768.3,31.25,conv receptive field 0.93 s,
 rnn_bi,rnn_ctc,,1.798,650.8,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 100%)
 lstm_bi,lstm_ctc,,4.556,1338.9,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
 gru_bi,gru_ctc,,3.637,1109.6,125.0,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 100%)

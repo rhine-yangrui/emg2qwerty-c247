@@ -6,7 +6,7 @@ Usage (from the repo root):
     python scripts/chunked_eval.py CKPT cnn_lstm_ctc module.conv_stride=4 --chunks 160:30 80:15 40:8
 `--chunks LEN:CONTEXT` are in encoder frames (31.25 Hz at stride 4; 160:30 = the Transformer's
 5.1 s chunk with 1 s context each side). The default test-time result is always included.
-Writes <run dir>/chunked_eval.json.
+Writes <run dir>/chunked_eval.json (or --out).
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ def main() -> None:
     p.add_argument("overrides", nargs="*")
     p.add_argument("--chunks", nargs="+", default=["160:30", "80:15", "40:8"])
     p.add_argument("--device", default="cpu")
+    p.add_argument("--out", default="chunked_eval.json", help="file name inside the run dir")
     args = p.parse_args()
 
     with initialize_config_dir(config_dir=str(REPO / "config"), version_base=None):
@@ -77,7 +78,7 @@ def main() -> None:
         print(json.dumps(row), flush=True)
         results.append(row)
 
-    out = args.checkpoint.resolve().parent.parent / "chunked_eval.json"
+    out = args.checkpoint.resolve().parent.parent / args.out
     out.write_text(json.dumps({"checkpoint": str(args.checkpoint), "model": args.model,
                                "overrides": args.overrides, "results": results}, indent=2))
     print(f"wrote {out}")
