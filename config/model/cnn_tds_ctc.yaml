@@ -1,0 +1,16 @@
+# @package _global_
+# TDS encoder behind the hybrids' strided Conv1d front end (125 Hz -> 31.25 Hz at stride 4).
+module:
+  _target_: emg2qwerty.lightning.CNNTDSCTCModule
+  in_features: 528  # freq * channels = (n_fft // 2 + 1) * 16
+  mlp_features: [384]
+  block_channels: [24, 24, 24, 24]
+  kernel_width: 8  # in 31.25 Hz frames: 4 * 7 + 1 = 29 frames = 0.93 s, ~ the 1 s of tds_conv_ctc
+  conv_channels: 768
+  conv_kernel: 4  # 32 ms
+  conv_stride: 4
+
+datamodule:
+  _target_: emg2qwerty.lightning.WindowedEMGDataModule
+  window_length: 8000  # 4 sec windows for 2kHz EMG
+  padding: [1800, 200]  # 900ms past context, 100ms future context

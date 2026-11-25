@@ -343,6 +343,24 @@ class TemporalConvDownsample(nn.Module):
         return self.layer_norm(x)
 
 
+def chunked_forward(
+    fn, inputs: torch.Tensor, chunk_len: int, chunk_context: int
+) -> torch.Tensor:
+    """Apply a length-preserving `fn` over time (dim 0) in overlapping chunks: each
+    chunk sees `chunk_context` extra frames on each side and only its centre is kept.
+    Inputs no longer than `chunk_len` are processed in one go."""
+    T = inputs.shape[0]
+    if T <= chunk_len:
+        return fn(inputs)
+    hop, ctx = chunk_len - 2 * chunk_context, chunk_context
+    outs = []
+    for start in range(0, T, hop):
+        a, b = max(0, start - ctx), min(T, start + hop + ctx)
+        y = fn(inputs[a:b])
+        outs.append(y[start - a : start - a + min(hop, T - start)])
+    return torch.cat(outs, dim=0)
+
+
 class TransformerEncoder(nn.Module):
     """Pre-LN Transformer encoder with sinusoidal positions.
     (T, N, num_features) -> (T, N, num_features), no change in length.
@@ -395,13 +413,4 @@ class TransformerEncoder(nn.Module):
         return self.layer_norm(self.out_proj(self.encoder(x)))
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        T = inputs.shape[0]
-        if T <= self.chunk_len:
-            return self._encode(inputs)
-        hop, ctx = self.chunk_len - 2 * self.chunk_context, self.chunk_context
-        outs = []
-        for start in range(0, T, hop):
-            a, b = max(0, start - ctx), min(T, start + hop + ctx)
-            y = self._encode(inputs[a:b])
-            outs.append(y[start - a : start - a + min(hop, T - start)])
-        return torch.cat(outs, dim=0)
+        return chunked_forward(self._encode, inputs, self.chunk_len, self.chunk_context)

@@ -33,6 +33,7 @@ SECONDS = 10
 # name -> (model config, overrides); names follow results.csv exp_name prefixes.
 MODELS: dict[str, tuple[str, list[str]]] = {
     "tds": ("tds_conv_ctc", []),
+    "cnn_tds_s4": ("cnn_tds_ctc", []),
     "rnn_bi": ("rnn_ctc", []),
     "lstm_bi": ("lstm_ctc", []),
     "gru_bi": ("gru_ctc", []),
@@ -95,7 +96,7 @@ def context(module, cfg) -> str:
     hz = frame_rate(module)
     if isinstance(enc, TDSConvEncoder):
         rf = len(cfg.module.block_channels) * (cfg.module.kernel_width - 1) + 1
-        return f"conv receptive field {rf / FRAME_HZ:.2f} s"
+        return f"conv receptive field {rf / hz:.2f} s"
     if isinstance(enc, RNNEncoder):
         return "whole session (bidirectional)" if enc.rnn.bidirectional else "all past frames (causal)"
     return (

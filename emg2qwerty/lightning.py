@@ -422,3 +422,39 @@ class TransformerCTCModule(RNNCTCModule):
                 chunk_context=chunk_context,
             ),
         )
+
+
+class CNNTDSCTCModule(RNNCTCModule):
+    """The TDS encoder behind the same strided-conv front end as the hybrids, to
+    separate the effect of the encoder type from that of temporal downsampling.
+    `kernel_width` is in downsampled frames."""
+
+    def __init__(
+        self,
+        in_features: int,
+        mlp_features: Sequence[int],
+        block_channels: Sequence[int],
+        kernel_width: int,
+        optimizer: DictConfig,
+        lr_scheduler: DictConfig,
+        decoder: DictConfig,
+        conv_channels: int,
+        conv_kernel: int = 4,
+        conv_stride: int = 4,
+        num_bands: int = 2,
+        electrode_channels: int = 16,
+    ) -> None:
+        self._init_hparams(locals())
+        self._build(
+            in_features, mlp_features, conv_channels, conv_kernel, conv_stride, decoder,
+            make_encoder=lambda nf: TDSConvEncoder(
+                num_features=nf, block_channels=block_channels, kernel_width=kernel_width
+            ),
+        )
+
+    def emission_lengths(
+        self, input_lengths: torch.Tensor, T_in: int, T_out: int
+    ) -> torch.Tensor:
+        # strided conv, then each unpadded TDS conv block shrinks time by kernel_width - 1
+        shrink = len(self.hparams.block_channels) * (self.hparams.kernel_width - 1)
+        return super().emission_lengths(input_lengths, T_in, T_out) - shrink

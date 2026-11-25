@@ -43,6 +43,12 @@ RUNS=(
   "cnn_tf_s8_40ep_s1501|model=cnn_transformer_ctc module.conv_stride=8 module.conv_kernel=8 module.chunk_len=80 module.chunk_context=15 trainer.max_epochs=40 seed=1501"
   # kernel 8 at stride 4: same conv params as s8k8 (stride effect at fixed kernel) and kernel effect at fixed stride
   "cnn_lstm_s4_k8_40ep_s1501|$CNN_LSTM module.conv_kernel=8 trainer.max_epochs=40 seed=1501"
+  # phase 1c (100 epochs, no clipping like the main table): TDS behind the same stride-4 conv front end
+  # (encoder vs. downsampling), and the causal stride-4 hybrid (fair streaming comparison with TDS)
+  "cnn_tds_s4_100ep_s1501|model=cnn_tds_ctc trainer.max_epochs=100 seed=1501"
+  "cnn_tds_s4_100ep_s1502|model=cnn_tds_ctc trainer.max_epochs=100 seed=1502"
+  "cnn_tds_s4_100ep_s1503|model=cnn_tds_ctc trainer.max_epochs=100 seed=1503"
+  "cnn_lstm_s4_uni_100ep_s1501|$CNN_LSTM module.bidirectional=false trainer.max_epochs=100 seed=1501"
 )
 
 # One representative per distinct model config for the smoke test.
