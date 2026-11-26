@@ -49,6 +49,11 @@ RUNS=(
   "cnn_tds_s4_100ep_s1502|model=cnn_tds_ctc trainer.max_epochs=100 seed=1502"
   "cnn_tds_s4_100ep_s1503|model=cnn_tds_ctc trainer.max_epochs=100 seed=1503"
   "cnn_lstm_s4_uni_100ep_s1501|$CNN_LSTM module.bidirectional=false trainer.max_epochs=100 seed=1501"
+  # phase 1d: complete the encoder x front-end 2x2 at 100 epochs; param-matched causal model
+  "lstm_100ep_s1501|model=lstm_ctc trainer.max_epochs=100 seed=1501"
+  "lstm_100ep_s1502|model=lstm_ctc trainer.max_epochs=100 seed=1502"
+  "lstm_100ep_s1503|model=lstm_ctc trainer.max_epochs=100 seed=1503"
+  "cnn_lstm_s4_uni_h448_100ep_s1501|$CNN_LSTM module.bidirectional=false module.hidden_size=448 trainer.max_epochs=100 seed=1501"
 )
 
 # One representative per distinct model config for the smoke test.

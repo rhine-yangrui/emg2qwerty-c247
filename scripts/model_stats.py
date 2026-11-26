@@ -45,6 +45,7 @@ MODELS: dict[str, tuple[str, list[str]]] = {
     "cnn_lstm_s2_uni": ("cnn_lstm_ctc", ["module.bidirectional=false"]),
     "cnn_rnn_s4": ("cnn_lstm_ctc", ["module.cell_type=rnn", "module.conv_stride=4"]),
     "cnn_lstm_s4_uni": ("cnn_lstm_ctc", ["module.conv_stride=4", "module.bidirectional=false"]),
+    "cnn_lstm_s4_uni_h448": ("cnn_lstm_ctc", ["module.conv_stride=4", "module.bidirectional=false", "module.hidden_size=448"]),
     "cnn_lstm_s4_k8": ("cnn_lstm_ctc", ["module.conv_stride=4", "module.conv_kernel=8"]),
     "cnn_lstm_s8_k8": ("cnn_lstm_ctc", ["module.conv_stride=8", "module.conv_kernel=8"]),
     "cnn_lstm_s16_k16": ("cnn_lstm_ctc", ["module.conv_stride=16", "module.conv_kernel=16"]),

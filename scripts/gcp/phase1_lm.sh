@@ -15,8 +15,10 @@ declare -A MODEL=(
   [cnn_tf_s4]="cnn_transformer_ctc"
   [cnn_tds_s4]="cnn_tds_ctc"
   [cnn_lstm_s4_uni]="cnn_lstm_ctc module.conv_stride=4 module.bidirectional=false"
+  [lstm]="lstm_ctc"
+  [cnn_lstm_s4_uni_h448]="cnn_lstm_ctc module.conv_stride=4 module.bidirectional=false module.hidden_size=448"
 )
-declare -A OTHER_SEEDS=([cnn_lstm_s4_uni]="")  # seeds decoded at the seed-1501 parameters; default 1502 1503
+declare -A OTHER_SEEDS=([cnn_lstm_s4_uni]="" [cnn_lstm_s4_uni_h448]="")  # seeds decoded at the seed-1501 parameters; default 1502 1503
 
 best_ckpt() { ls "logs/phase1/$1/checkpoints/"epoch=*.ckpt | head -1; }
 
@@ -55,4 +57,4 @@ models=("$@"); (( ${#models[@]} )) || models=(tds cnn_lstm_s4 cnn_tf_s4)
 for m in "${models[@]}"; do tune_model "$m" & pids+=($!); done
 for p in "${pids[@]}"; do wait "$p"; done
 echo "$(date +%T) phase-1 LM decoding done"
-grep -h "test at best" logs/phase1/lm_*.log
+grep -h "test at best" logs/phase1/lm_*_s15??.log
