@@ -34,8 +34,10 @@ whole val session (seed 1501), then fixed for the other seeds.
 
 What explains the gap between the hybrids and TDS:
 
-- **Not the conv front end / downsampling.** CNN+TDS s4 has the same front end and frame rate as the hybrids and
-  a matched receptive field, yet is no better than TDS (22.22 vs. 21.72 greedy).
+- **Not the conv front end / downsampling alone.** CNN+TDS s4 has the same front end and frame rate as the hybrids
+  and a matched receptive field, yet is no better than TDS (22.22 vs. 21.72 greedy). The same front end does help
+  the LSTM (40 epochs: biLSTM 22.33 → CNN+biLSTM s4 17.70, see RQ3): the gain is an interaction of the
+  recurrent encoder with the shorter sequence.
 - **Not long context.** The biLSTM only needs ~1 s on each side (chunked inference below), about the TDS
   receptive field. The gain comes from the recurrent/attention encoder itself.
 - **Future context is worth ~7 points greedy.** The causal CNN+uni-LSTM (streamable) only matches TDS greedy
