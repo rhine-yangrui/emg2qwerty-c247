@@ -28,20 +28,39 @@ whole val session (seed 1501), then fixed for the other seeds.
 |---|---|---|---|---|---|
 | **CNN+Transformer, stride 4** | **13.72 ± 0.44** | **7.06 ± 0.24** (2, 3) | 6.40 | 792 | 5.1 s chunk |
 | CNN+biLSTM, stride 4 | 14.48 ± 0.51 | 8.60 ± 0.54 (2, 2) | 6.92 | 710 | whole session |
+| biLSTM (no front end, 125 Hz) | 16.31 ± 0.75 | 8.66 ± 0.46 (2, 3) | 4.56 | 1339 | whole session |
 | TDS (baseline) | 21.72 ± 0.17 | 13.86 ± 0.14 (2, 3) | 5.29 | 1981 | past 1 s |
 | CNN+TDS, stride 4 | 22.22 ± 0.12 | 13.71 ± 0.38 (2, 3) | 7.60 | 768 | past 0.93 s |
-| CNN+uni-LSTM, stride 4 (seed 1501 only) | 21.20 | 11.65 (2, 4) | 4.62 | 567 | past only |
+| CNN+uni-LSTM, stride 4 (seed 1501) | 18.80 | 10.87 (2, 3) | 4.62 | 567 | past only, 5.1 s chunks |
+| CNN+uni-LSTM h448, stride 4, param-matched (seed 1501) | 18.35 | 11.56 (3, 4) | 6.98 | 714 | past only, 5.1 s chunks |
 
-What explains the gap between the hybrids and TDS:
+The causal models are tested in 5.1 s chunks with ~1 s warm-up (`--chunk 160:30`), as a streaming system would run
+them; on whole sessions they drift (below). All other rows use their default test protocol.
 
-- **Not the conv front end / downsampling alone.** CNN+TDS s4 has the same front end and frame rate as the hybrids
-  and a matched receptive field, yet is no better than TDS (22.22 vs. 21.72 greedy). The same front end does help
-  the LSTM (40 epochs: biLSTM 22.33 → CNN+biLSTM s4 17.70, see RQ3): the gain is an interaction of the
-  recurrent encoder with the shorter sequence.
+**Encoder × front end** (greedy / beam+LM, 3 seeds):
+
+| | 125 Hz input (no front end) | CNN front end, stride 4 (31.25 Hz) |
+|---|---|---|
+| TDS | 21.72 / 13.86 | 22.22 / 13.71 |
+| biLSTM | 16.31 / 8.66 | 14.48 / 8.60 |
+
+What explains the gap between the recurrent/attention models and TDS:
+
+- **The encoder, not the front end.** On the same 125 Hz input a plain biLSTM beats TDS by 5.4 points greedy and
+  5.2 with the LM. The conv front end adds nothing to TDS, and to the biLSTM only 1.8 greedy and nothing after the
+  LM. At 40 epochs the front end looked like a 4.6-point gain (biLSTM 22.33 → CNN+biLSTM s4 17.70): that was mostly
+  convergence speed. With 4× shorter sequences, CNN+biLSTM reaches val 20 at epoch 32 vs 52 for the plain biLSTM
+  (`figures/convergence.pdf`); at epoch 40 the plain biLSTM (val 23.4) is still level with TDS (22.9).
 - **Not long context.** The biLSTM only needs ~1 s on each side (chunked inference below), about the TDS
-  receptive field. The gain comes from the recurrent/attention encoder itself.
-- **Future context is worth ~7 points greedy.** The causal CNN+uni-LSTM (streamable) only matches TDS greedy
-  (21.20) but gains more from the LM (11.65 vs. 13.86).
+  receptive field.
+- **Future context is worth ~4.4 points greedy, ~2.3 with the LM.** Same front end, same 5.1 s chunks:
+  CNN+uni-LSTM 18.80 / 10.87 vs. CNN+biLSTM 14.40 / 8.60 (LM on whole sessions; chunking does not change
+  its greedy CER). Not a capacity effect: the param-matched uni-LSTM (h448,
+  6.98 M) is no better (18.35 / 11.56). The LM recovers part of the gap, i.e. part of what the backward pass
+  supplies is linguistic. Even causal, the recurrent model beats the (also causal) TDS by 3 points greedy and LM.
+- **40 → 100 epochs.** Every model gains 3–8 points; the cosine schedule's final annealing explains only ~0.5 of
+  them, the rest is the longer schedule. The ranking of the two stride-4 hybrids flips (CNN+Transformer wins on
+  all 3 seeds).
 
 **Chunked inference** (`scripts/chunked_eval.py`): the CNN+biLSTM s4 100-epoch checkpoints, encoder applied at
 test time in overlapping chunks (chunk : context per side, in 31.25 Hz frames), greedy test CER:
@@ -59,6 +78,19 @@ Context per side, not chunk length, is what matters: ~1 s each side recovers who
 context fails almost purely by deletions. So the CNN+Transformer (5.1 s chunks) vs. CNN+biLSTM (whole session)
 comparison above is not confounded by the different test protocols.
 
+**The causal LSTM does not generalise to sequences longer than its training windows** (4 s). Greedy test CER /
+DER vs. chunk length (context 30 frames ≈ 1 s; seed 1501):
+
+| chunk length | 5.1 s | 10.2 s | 20.5 s | 80 s | whole session |
+|---|---|---|---|---|---|
+| CNN+uni-LSTM h256 | 18.80 / 4.6 | 19.58 / 6.1 | 20.04 / 7.9 | 20.96 / 9.3 | 21.20 / 9.6 |
+| CNN+uni-LSTM h448 | 18.35 / 3.6 | 34.58 / 24.9 | 45.08 / 38.1 | 52.15 / 47.1 | 53.97 / 49.6 |
+
+Its windowed val CER is normal (17.21), but on longer inputs the larger model stops emitting characters (DER
+→ 50); the smaller one degrades slowly. The biLSTM shows no drift (whole session 14.49 vs. 14.40 in 5.1 s chunks).
+Resetting the state every few seconds (chunking) fixes it at no accuracy cost; training on longer windows would be
+the alternative. Whole-session numbers for the causal models: h256 21.20 / 11.65, h448 53.97 / 18.26 (`results.csv`).
+
 40 epochs, seed 1501 (all models):
 
 | Model | greedy | beam+LM (default 2, 2) | params (M) | MFLOPs / s EMG | test-time context |
@@ -74,8 +106,7 @@ comparison above is not confounded by the different test protocols.
 | uni-LSTM (param-matched) | 27.06 | 15.17 | 4.62 | 1355 | past only |
 | CNN+uni-LSTM, stride 2 | 30.56 | 18.52 | 4.62 | 829 | past only |
 
-40 epochs is far from converged: 100 epochs gains 3–8 points for every model, and the ranking of the two
-stride-4 hybrids flips (CNN+Transformer wins on all 3 seeds).
+40 epochs is far from converged (see above). Rows here use the default test protocol (uni-LSTMs: whole session).
 
 ### RQ2 — Trainability
 
@@ -86,7 +117,9 @@ Vanilla RNN, gradient-norm clipping (1.0) × stride-4 conv downsampling (40 epoc
 | no clipping | 79.57 | 24.72 |
 | clipping | 42.70 | **20.92** |
 
-Shorter sequences do most of the work; clipping helps on top. Clipping also helps the gated anchor
+Shorter sequences do most of the work; clipping helps on top. `figures/rnn_trainability.pdf`: the pre-clipping
+gradient norm is ~500 in the first ~100 steps for all four runs, then ~3–10. Unclipped, those first updates
+leave the RNN on an all-blank plateau until epoch ~17 (val CER 100); with clipping it starts learning at epoch ~8. Clipping also helps the gated anchor
 (CNN+biLSTM s4: 17.70 → 15.69). Transformer without downsampling: 70.63 at 40 epochs (mostly blanks) but
 17.87 at 100 epochs, i.e. slow convergence rather than an architectural failure.
 
@@ -172,7 +205,8 @@ RQ1–3 runs: `scripts/gcp/launch_phase1.sh`; their LM tuning: `scripts/gcp/phas
 | `emg2qwerty/modules.py` | `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder`, `TemporalConvDownsample`, `chunked_forward`, front-end blocks |
 | `emg2qwerty/transforms.py` | log-spectrogram + augmentations |
 | `config/model/*.yaml` | one file per model |
-| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
+| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `export_curves.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
+| `figures/` | training curves (`curves.csv`) and report figures, from `scripts/export_curves.py` |
 
 A model that downsamples in time must override `emission_lengths()` (see `RNNCTCModule`).
 

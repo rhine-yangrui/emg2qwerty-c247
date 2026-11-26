@@ -12,6 +12,7 @@ cnn_lstm_s4,cnn_lstm_ctc,module.conv_stride=4,6.918,709.6,31.25,whole session (b
 cnn_lstm_s2_uni,cnn_lstm_ctc,module.bidirectional=false,4.62,829.2,62.5,all past frames (causal),recurrent FLOPs analytic (FlopCounter saw 0%)
 cnn_rnn_s4,cnn_lstm_ctc,module.cell_type=rnn module.conv_stride=4,4.159,537.9,31.25,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 100%)
 cnn_lstm_s4_uni,cnn_lstm_ctc,module.conv_stride=4 module.bidirectional=false,4.62,566.5,31.25,all past frames (causal),recurrent FLOPs analytic (FlopCounter saw 0%)
+cnn_lstm_s4_uni_h448,cnn_lstm_ctc,module.conv_stride=4 module.bidirectional=false module.hidden_size=448,6.982,713.7,31.25,all past frames (causal),recurrent FLOPs analytic (FlopCounter saw 0%)
 cnn_lstm_s4_k8,cnn_lstm_ctc,module.conv_stride=4 module.conv_kernel=8,9.277,855.8,31.25,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
 cnn_lstm_s8_k8,cnn_lstm_ctc,module.conv_stride=8 module.conv_kernel=8,9.277,580.5,15.625,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
 cnn_lstm_s16_k16,cnn_lstm_ctc,module.conv_stride=16 module.conv_kernel=16,13.996,515.9,7.8125,whole session (bidirectional),recurrent FLOPs analytic (FlopCounter saw 0%)
