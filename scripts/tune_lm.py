@@ -8,9 +8,10 @@ then decoded on CPU in parallel.
 Usage (from the repo root, on the VM):
     python scripts/tune_lm.py CKPT cnn_lstm_ctc module.conv_stride=4
     python scripts/tune_lm.py CKPT cnn_lstm_ctc module.conv_stride=4 --fixed 2 2   # no grid: decode val+test at (2, 2)
+    python scripts/tune_lm.py CKPT cnn_lstm_ctc ... --chunk 160:30   # encoder in overlapping chunks (see chunked_eval.py)
 Model config + overrides are only used to find the LightningModule class and the
 val transforms; weights and architecture hparams come from the checkpoint.
-Results go to <run dir>/lm_tuning/ (emissions.npz, results.json). Re-running with other
+Results go to <run dir>/lm_tuning/ (emissions.npz, results.json); with --chunk L:C to <run dir>/lm_tuning_chunk_L_C/. Re-running with other
 --lm-weights / --insertion-bonuses adds those points to results.json and re-picks the best.
 """
 
@@ -33,6 +34,7 @@ from emg2qwerty import transforms
 from emg2qwerty.data import LabelData, WindowedEMGDataset
 from emg2qwerty.decoder import CTCBeamDecoder
 from emg2qwerty.metrics import CharacterErrorRates
+from emg2qwerty.modules import RNNEncoder, TDSConvEncoder, TransformerEncoder, chunked_forward
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -61,6 +63,20 @@ def compute_emissions(module, cfg, split: str, device: str) -> list[dict]:
     return out
 
 
+def set_chunking(module, spec: str | None) -> None:
+    """Apply the module's sequence encoder in overlapping chunks: `spec` = "LEN:CONTEXT" in encoder
+    frames, or None for the default test-time behaviour (whole session; Transformers use their own
+    configured chunking, since full attention over a whole session does not fit in memory)."""
+    enc = next(m for m in module.model if isinstance(m, (RNNEncoder, TDSConvEncoder, TransformerEncoder)))
+    if isinstance(enc, TDSConvEncoder):
+        raise ValueError("TDS output length depends on the input length; chunking it is not supported")
+    enc.__dict__.pop("forward", None)  # drop an earlier override; the class method is the default
+    if spec is not None:
+        length, ctx = map(int, spec.split(":"))
+        base = enc._encode if isinstance(enc, TransformerEncoder) else enc.forward
+        enc.forward = lambda x: chunked_forward(base, x, length, ctx)
+
+
 def decode_cer(job: tuple[dict, float, float, list[dict]]) -> dict:
     dec_cfg, lm_weight, insertion_bonus, sessions = job
     decoder = CTCBeamDecoder(**dec_cfg, lm_weight=lm_weight, insertion_bonus=insertion_bonus)
@@ -82,12 +98,13 @@ def main() -> None:
     p.add_argument("--insertion-bonuses", type=float, nargs="+", default=[1.0, 2.0, 3.0])
     p.add_argument("--fixed", type=float, nargs=2, metavar=("LM_WEIGHT", "BONUS"),
                    help="skip the grid; decode val and test at these values")
+    p.add_argument("--chunk", metavar="LEN:CONTEXT", help="encoder in overlapping chunks (encoder frames)")
     p.add_argument("--workers", type=int, default=min(9, os.cpu_count() or 1))
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = p.parse_args()
 
     ckpt = args.checkpoint.resolve()
-    out_dir = ckpt.parent.parent / "lm_tuning"
+    out_dir = ckpt.parent.parent / ("lm_tuning" if args.chunk is None else f"lm_tuning_chunk_{args.chunk.replace(':', '_')}")
     out_dir.mkdir(exist_ok=True)
 
     with initialize_config_dir(config_dir=str(REPO / "config"), version_base=None):
@@ -111,6 +128,7 @@ def main() -> None:
             decoder=OmegaConf.load(REPO / "config/decoder/ctc_greedy.yaml").decoder,
             map_location=args.device,
         ).eval().to(args.device)
+        set_chunking(module, args.chunk)
         val = compute_emissions(module, cfg, "val", args.device)
         test = compute_emissions(module, cfg, "test", args.device)
         np.savez(cache, val=np.array(val, dtype=object), test=np.array(test, dtype=object))
@@ -137,7 +155,7 @@ def main() -> None:
     print("best on val:", best)
     print("test at best:", test_result)
 
-    results = {"checkpoint": str(ckpt), "model": args.model, "overrides": args.overrides,
+    results = {"checkpoint": str(ckpt), "model": args.model, "overrides": args.overrides, "chunk": args.chunk,
                "decoder": dec_cfg, "val_grid": val_results, "best_val": best, "test": test_result}
     name = "results_fixed.json" if args.fixed else "results.json"
     (out_dir / name).write_text(json.dumps(results, indent=2))

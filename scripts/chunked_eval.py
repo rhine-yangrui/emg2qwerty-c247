@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import torch
 from hydra import compose, initialize_config_dir
 from hydra.utils import get_class
 from omegaconf import OmegaConf
@@ -25,10 +24,9 @@ from omegaconf import OmegaConf
 from emg2qwerty.data import LabelData
 from emg2qwerty.decoder import CTCGreedyDecoder
 from emg2qwerty.metrics import CharacterErrorRates
-from emg2qwerty.modules import RNNEncoder, TDSConvEncoder, TransformerEncoder, chunked_forward
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tune_lm import REPO, compute_emissions  # noqa: E402
+from tune_lm import REPO, compute_emissions, set_chunking  # noqa: E402
 
 
 def greedy_cer(sessions: list[dict]) -> dict:
@@ -57,21 +55,12 @@ def main() -> None:
         decoder=OmegaConf.load(REPO / "config/decoder/ctc_greedy.yaml").decoder,
         map_location=args.device,
     ).eval().to(args.device)
-    enc = next(m for m in module.model if isinstance(m, (RNNEncoder, TDSConvEncoder, TransformerEncoder)))
-    if isinstance(enc, TDSConvEncoder):
-        sys.exit("TDS output length depends on the input length; chunking it is not supported")
-    # "default" = how the model is tested normally: whole session for RNNs, the configured
-    # chunking for Transformers (full attention over a whole session does not fit in memory).
-    default_forward = enc.forward
-    base_forward = enc._encode if isinstance(enc, TransformerEncoder) else enc.forward
-
     results = []
     for spec in ["default", *args.chunks]:
-        if spec == "default":
-            enc.forward = default_forward  # instance attribute shadows the class method
-        else:
-            length, ctx = map(int, spec.split(":"))
-            enc.forward = lambda x, L=length, C=ctx: chunked_forward(base_forward, x, L, C)
+        try:
+            set_chunking(module, None if spec == "default" else spec)
+        except ValueError as e:
+            sys.exit(str(e))
         row = {"chunk": spec,
                "val": greedy_cer(compute_emissions(module, cfg, "val", args.device)),
                "test": greedy_cer(compute_emissions(module, cfg, "test", args.device))}

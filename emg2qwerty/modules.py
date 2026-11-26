@@ -353,6 +353,7 @@ def chunked_forward(
     if T <= chunk_len:
         return fn(inputs)
     hop, ctx = chunk_len - 2 * chunk_context, chunk_context
+    assert hop > 0, f"chunk_len ({chunk_len}) must exceed 2 * chunk_context ({chunk_context})"
     outs = []
     for start in range(0, T, hop):
         a, b = max(0, start - ctx), min(T, start + hop + ctx)
