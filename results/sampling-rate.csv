@@ -1,0 +1,1 @@
+date,member,exp_name,branch,commit,command_overrides,max_epochs,decoder,best_val_CER,test_CER,train_time_h,seed,params_M,MFLOPs_per_s,notes
