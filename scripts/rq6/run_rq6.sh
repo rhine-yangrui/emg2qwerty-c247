@@ -46,6 +46,7 @@ mode="${1:-}"; shift || true
 case "$mode" in
   smoke)
     ov=$(overrides_for n1) || exit 1
+    ov=$(sed -E 's/check_val_every_n_epoch=[0-9]+/check_val_every_n_epoch=1/' <<< "$ov")  # 1 epoch must validate
     # shellcheck disable=SC2086
     python -m emg2qwerty.train $ov trainer.max_epochs=1 +trainer.limit_train_batches=2 +trainer.limit_val_batches=2 \
       hydra.run.dir=logs/rq6_smoke/n1 > logs/rq6_smoke.out 2>&1 \
