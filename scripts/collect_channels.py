@@ -47,9 +47,10 @@ def main() -> None:
     args = p.parse_args()
 
     def commit_at(ts: float) -> str:
-        """Last commit made before the run started (code is rsynced to the VM right after each commit)."""
-        out = subprocess.run(["git", "log", "-1", "--format=%h", f"--until=@{int(ts)}", "HEAD"],
-                             capture_output=True, text=True, cwd=REPO).stdout.strip()
+        """Last commit that changed the training code (emg2qwerty/, config/) before the run started. Code is
+        rsynced to the VM around each commit (sometimes seconds before it), hence a 2-minute grace."""
+        out = subprocess.run(["git", "log", "-1", "--format=%h", f"--until=@{int(ts) + 120}", "HEAD", "--",
+                              "emg2qwerty", "config"], capture_output=True, text=True, cwd=REPO).stdout.strip()
         return out or "?"
 
     rows, stat_cache = [], {}

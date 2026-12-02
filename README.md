@@ -163,8 +163,9 @@ sweep requires it:
 Anchor, 40 epochs. Test CER %; greedy = mean ± std over seeds 1501/1502/1503 where several seeds were run (seed
 std ≤ 0.44 everywhere), else seed 1501; beam+LM = `tune_lm.py --fixed 2 2`, seed 1501, whole sessions.
 "Key hand" columns: greedy test CER on the keys typed by that hand (touch-typing assignment; Space separate),
-from `scripts/channel_analysis.py`. **Wherever a "best" placement is named, it was chosen by val CER and its test
-CER is reported**; test was never used for selection. All runs: `results/channels.csv`; figures:
+from `scripts/channel_analysis.py`. **Wherever a "best" placement is named, it was chosen by val CER (greedy, best
+checkpoint, 4 s windows as logged in training; seed mean) and its test CER is reported**; test was never used for
+selection. All runs: `results/channels.csv`; figures:
 `figures/channels.pdf`, `figures/channels_pairs.pdf`; tables: `python scripts/plot_channels.py --table`.
 
 | setting | electrodes | params (M) | test greedy | test beam+LM | left-hand keys | right-hand keys | space |
@@ -199,9 +200,9 @@ identity at 16, so the default path is unchanged.
   misread key from context, but not half of the keystrokes.
 
 **How many electrodes: 4–8 per wrist if spread out; at 1–2 per wrist the answer depends on placement.**
-- With 4–16 per band the count curve is robust: 16 → 8 per band costs 1.1–1.3 points greedy (seed 1501 / 3-seed
+- With 4–16 per band CER degrades gracefully: 16 → 8 per band costs 1.1–1.3 points greedy (seed 1501 / 3-seed
   mean) and 1.0 with the LM; 8 → 4 another 3.1 / 1.4. With the LM, 4 evenly spaced electrodes per wrist (8 in total)
-  reach 10.6 vs 8.1 with all 32. At 4/band the two evenly spaced subsets agree (0, 4, 8, 12: 19.91 ± 0.19;
+  reach 10.6 vs 8.1 with all 32. At 4/band the two evenly spaced subsets we tested agree (0, 4, 8, 12: 19.91 ± 0.19;
   2, 6, 10, 14: 19.84), but spreading matters: a contiguous block 0–3 gives 27.94.
 - **Below 4 per band the curve is not a property of the count alone** (`figures/channels.pdf` (a): grey bars = range
   over placements). The "evenly spaced from electrode 0" line (38.1 at 2/band, 49.9 at 1/band) happens to use poor

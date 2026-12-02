@@ -64,9 +64,9 @@ each hand.}
 \end{figure}
 
 \paragraph{Results.}
-Table~\ref{tab:channels} and Fig.~\ref{fig:channels}. With both wrists and 4--16 electrodes per band, the
-count curve is flat and robust: 8 per band costs about one point (16.8 vs.\ 15.5 greedy; 9.1 vs.\ 8.1 with the
-LM), 4 per band still reaches 19.9 / 10.6, and the two evenly spaced subsets of 4 agree (19.9 vs.\ 19.8). Spread
+Table~\ref{tab:channels} and Fig.~\ref{fig:channels}. With both wrists and 4--16 electrodes per band, CER
+degrades gracefully: 8 per band costs about one point (16.8 vs.\ 15.5 greedy; 9.1 vs.\ 8.1 with the
+LM), 4 per band still reaches 19.9 / 10.6, and the two evenly spaced subsets of 4 we tested agree (19.9 vs.\ 19.8). Spread
 matters, though: four adjacent electrodes give 27.9. Below 4 per band the result depends strongly on placement.
 Evenly spaced from electrode 0, CER rises to 38.1 (2 per band) and 49.9 (1 per band), but across placements it
 ranges over 22.4--38.1 and 32.1--50.3. The placements chosen on validation, pair (5, 13) and electrode 5, reach
@@ -86,15 +86,15 @@ band.}
 \end{figure}
 
 % ---------------------------------------------------------------- Discussion
-\paragraph{Why both wrists, and why placement matters only for small subsets.}
+\paragraph{Why both wrists, and why placement matters most for small subsets.}
 The key-level split shows that the gap between one and two wrists is not about signal quality or model capacity.
 A wrist band records the forearm muscles of its own hand, so the other hand's keystrokes go mostly unobserved and
 become deletions. The both-wrist models with one electrode per band have more parameters than the single-wrist
 models and are better or worse depending on the electrode. A language model can repair a misread key from context
 but cannot restore half of the keystrokes. This is why the LM gains 7.6 points with both wrists but only 4.5--5.6
 with one. The right wrist's advantage comes from Space, which this subject apparently presses with the right
-thumb. Within a wrist, the finger flexors and extensors lie at different positions around the forearm. Four
-spread-out electrodes sample all of them wherever the subset starts, so placement stops mattering; four adjacent
+thumb. A plausible explanation is that the finger flexors and extensors lie at different positions around the forearm:
+four spread-out electrodes sample all of them (both evenly spaced subsets we tested agree), whereas four adjacent
 electrodes see only some of them. With one or two electrodes per band, coverage is necessarily partial, and CER
 depends on whether they sit over informative muscles. Electrodes 4--5 alone are much better than the others
 (32--33 vs.\ 46--50), yet adding the weak opposite electrode 12/13 still gains about 10 points, so the

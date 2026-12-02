@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # RQ5 (channel ablation) runs on one GPU VM. Run ON THE VM from the repo root:
 #   bash scripts/gcp/launch_channels.sh add NAME...     # append runs to the queue (logs/channels/queue.txt)
-#   bash scripts/gcp/launch_channels.sh lanes N         # start N parallel workers (tmux session "channels")
+#   bash scripts/gcp/launch_channels.sh lanes N         # start N parallel workers (tmux session "channels");
+#                                                       # QUEUE=<file> before add/lanes: separate queue
 #   bash scripts/gcp/launch_channels.sh overrides NAME  # print the Hydra overrides of a run
 # Run names: ch_<setting>_40ep_s<seed>, setting = both<k>[c][s<start>] (both hands, k evenly spaced electrodes
 # per band, k in 16/8/4/2/1; c = contiguous block instead; s<start> = first electrode), left or right (one band, all 16 electrodes, no temporal jitter).
