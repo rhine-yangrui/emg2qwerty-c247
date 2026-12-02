@@ -158,6 +158,49 @@ sweep requires it:
 | 5 Channels | (a) one hand: `to_tensor.fields=[emg_left]` or `[emg_right]`, `module.num_bands=1`, no temporal jitter; errors split by keyboard half. (b) both hands, 16/8/4/2 evenly spaced electrodes per band: `module.electrode_channels=k`, `in_features = 33k` | select electrodes **after** band rotation |
 | 6 Data | 1 / 2 / 4 / 8 / 16 (ref) train sessions, nested subsets | match total steps: scale `max_epochs`, `lr_scheduler.scheduler.warmup_epochs`, `trainer.check_val_every_n_epoch` by (all train windows / subset windows); 2–3 different subsets at 1–2 sessions |
 
+### RQ6 — Data efficiency (`exp/data-efficiency`)
+
+The anchor trained on subsets of the 16 train sessions; val/test unchanged. The 16 sessions come from two
+recording blocks 7 weeks apart (10 on 2021-06-02..05, 6 on 07-21..22); val (06-04) and test (06-02) are both
+June. Subsets (`scripts/rq6/make_subsets.py`, list in `scripts/rq6/subsets.tsv`):
+- **nested curve** 1 ⊂ 2 ⊂ 4 ⊂ 8 ⊂ 16 sessions, stratified to keep the June:July ratio, plus a **second,
+  disjoint draw** at 1 and 2 sessions (subset variance);
+- **June-6 vs July-6**: six June sessions vs. the six July ones (near to vs. far from the val/test days).
+
+Every run gets the anchor's ~4800 optimizer steps (`max_epochs`, warmup, val interval scaled by the batches per
+epoch), seed 1501. Beam+LM at the anchor's fixed (2, 2), whole sessions. Rows: `results/data-efficiency.csv`;
+figure `figures/rq6_data_efficiency.{pdf,png}` (`scripts/rq6/plot_rq6.py`).
+
+| train data | min | val greedy | test greedy | val LM | test LM |
+|---|---|---|---|---|---|
+| 1 session (06-04, val day) | 15 | 35.29 | 47.11 | 30.88 | 43.53 |
+| 1 session, 2nd draw (06-03) | 16 | 42.02 | 41.69 | 37.49 | 38.34 |
+| 2 sessions | 30 | 28.47 | 34.41 | 21.55 | 29.20 |
+| 2 sessions, 2nd draw | 31 | 32.68 | 32.14 | 27.21 | 26.15 |
+| 4 sessions | 63 | 24.21 | 27.02 | 16.49 | 20.51 |
+| 8 sessions | 128 | 18.30 | 20.21 | 10.57 | 13.94 |
+| 16 sessions (anchor) | 256 | 14.53 | 15.69 | 7.93 | 8.11 |
+| June-6 | 99 | 22.68 | 22.82 | 14.52 | 16.58 |
+| July-6 | 89 | 21.78 | 25.31 | 13.90 | 18.82 |
+
+- **No saturation at 16 sessions.** Test CER falls by a near-constant factor per doubling of data: ×0.77 greedy,
+  ×0.67 beam+LM (log-log fit over the nested curve, slopes −0.38 / −0.57). Extrapolating the fit (single seed,
+  one subject; indicative only), test LM CER 5 % would need ~11 h of data, ~2.6× the current 4.3 h.
+- **The LM's gain grows with data**: 3.6 pts (8 %) at 1 session → 7.6 pts (48 %) at 16. The char LM can only fix a
+  hypothesis that is mostly right; with weak emissions it has little to rescore.
+- **Small-data models plateau rather than overfit** (figure b): val CER improves only slowly after ~1000 steps at
+  1–2 sessions but never turns back up, so the step-matched budget is not what limits them.
+- **Which session, not just how many, dominates at 1–2 sessions.** The two 1-session draws differ by 5.4 test
+  (greedy) and in opposite directions on val and test: the session recorded on the val day (18 min before the val
+  session) is 6.7 better on val and 5.4 worse on test than a 06-03 session, plausibly because sessions on the same
+  day share the band placement. At 2 sessions the draws differ by 2.3–3.0 on test.
+- **Recording block (June vs. July) shows no consistent effect.** July-6 is better on val (−0.9 greedy / −0.6 LM)
+  and worse on test (+2.5 / +2.2), although June-6 contains sessions from both the val and the test day and has
+  12 % more data. The difference is within the subset-to-subset spread above. Data from 7 weeks later
+  transfers about as well as same-week data, beyond the single-session day effect.
+- Caveats: one seed per point (the anchor's seed std is ~0.5 greedy); one subject; the 16-session point is the
+  existing anchor run (same recipe and step count, 40 epochs).
+
 ## Evaluation protocol
 
 - Splits fixed in `config/user/single_user.yaml` (16 train / 1 val / 1 test session). Select on val, report test.
@@ -207,6 +250,8 @@ RQ1–3 runs: `scripts/gcp/launch_phase1.sh`; their LM tuning: `scripts/gcp/phas
 | `config/model/*.yaml` | one file per model |
 | `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `export_curves.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
 | `figures/` | training curves (`curves.csv`) and report figures, from `scripts/export_curves.py` |
+| `scripts/rq6/` | RQ6: `make_subsets.py` (subset configs `config/user/rq6_*.yaml` + `subsets.tsv`), `run_rq6.sh` (train / LM / summary on one VM), `plot_rq6.py` |
+| `results/` | per-direction results (`data-efficiency.csv`), same columns as `results.csv` |
 
 A model that downsamples in time must override `emission_lengths()` (see `RNNCTCModule`).
 

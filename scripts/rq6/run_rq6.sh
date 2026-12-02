@@ -61,7 +61,11 @@ case "$mode" in
   lm)
     (( $# )) || set -- $(names)
     dirs=("$ANCHOR_DIR"); for n in "$@"; do dirs+=("logs/rq6/${n}_s$SEED"); done
-    for d in "${dirs[@]}"; do lm_one "$d" & done  # one CPU process each
+    for d in "${dirs[@]}"; do  # one CPU process each; each holds its GPU memory until it exits: > 3 OOM the 24 GB L4
+      [[ -f $d/lm_tuning/results_fixed.json ]] && { echo "$d: LM done, skipped"; continue; }
+      while (( $(jobs -rp | wc -l) >= 3 )); do sleep 10; done
+      lm_one "$d" & sleep 60
+    done
     wait
     ;;
   summary)
