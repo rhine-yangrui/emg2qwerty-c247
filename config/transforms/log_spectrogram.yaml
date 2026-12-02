@@ -15,6 +15,8 @@ select_electrodes:
   _target_: emg2qwerty.transforms.SelectElectrodes
   num_channels: 16
   total_channels: 16
+  start: 0
+  contiguous: false
 
 temporal_jitter:
   _target_: emg2qwerty.transforms.TemporalAlignmentJitter
