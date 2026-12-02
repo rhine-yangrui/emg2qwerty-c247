@@ -1,0 +1,130 @@
+"""RQ5 figures from results/channels.csv (greedy rows only); runs anywhere (no logs needed).
+
+    python scripts/plot_channels.py            # -> figures/channels.{pdf,png}
+
+(a) test CER vs. total electrodes: both hands with k = 1..16 evenly spaced electrodes per band
+    (mean over seeds, dots = seeds), one hand with all 16, and the coverage controls
+    (contiguous block / shifted subset) where present.
+(b) test CER split by the hand that types each key (scripts/channel_analysis.py), seed means.
+"""
+
+from __future__ import annotations
+
+import csv
+import re
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+# Same validated categorical slots and inks as export_curves.py.
+BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
+INK, MUTED, GRID = "#1f1f1e", "#6b6a65", "#e6e5e0"
+NEUTRAL = "#9a9890"  # "space": not a hand, so not a series hue
+plt.rcParams.update({"font.size": 8})
+
+
+def style(ax, xlabel: str, ylabel: str) -> None:
+    ax.set_xlabel(xlabel, color=MUTED)
+    ax.set_ylabel(ylabel, color=MUTED)
+    ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    for s in ("left", "bottom"):
+        ax.spines[s].set_color(GRID)
+    ax.tick_params(colors=MUTED, length=0)
+
+
+def load() -> tuple[dict[str, list[float]], dict[str, dict[str, list[float]]]]:
+    cer, by_hand = defaultdict(list), defaultdict(lambda: defaultdict(list))
+    with (REPO / "results" / "channels.csv").open() as f:
+        for r in csv.DictReader(f):
+            if r["decoder"] != "ctc_greedy":
+                continue
+            setting = re.match(r"ch_(.+?)_\d+ep_s\d+", r["exp_name"]).group(1)
+            cer[setting].append(float(r["test_CER"]))
+            for h, v in re.findall(r"(left|right|space) ([0-9.]+) \(n=", r["notes"]):
+                by_hand[setting][h].append(float(v))
+    return cer, by_hand
+
+
+def main() -> None:
+    cer, by_hand = load()
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(8.6, 3.3), gridspec_kw={"width_ratios": [1.15, 1]})
+
+    # (a) CER vs. total electrodes
+    ks = [k for k in (1, 2, 4, 8, 16) if f"both{k}" in cer]
+    xs = [2 * k for k in ks]
+    means = [np.mean(cer[f"both{k}"]) for k in ks]
+    stds = [np.std(cer[f"both{k}"]) if len(cer[f"both{k}"]) > 1 else 0 for k in ks]
+    ax.errorbar(xs, means, yerr=stds, color=BLUE, linewidth=2, marker="o", markersize=6,
+                capsize=3, zorder=3, label="both hands, evenly spaced")
+    for x, k in zip(xs, ks):
+        vals = cer[f"both{k}"]
+        ax.scatter([x] * len(vals), vals, s=10, color=BLUE, alpha=0.45, zorder=2, linewidths=0)
+        ax.annotate(f"{np.mean(vals):.1f}", (x, np.mean(vals)), xytext=(5, 5), textcoords="offset points",
+                    fontsize=7.5, color=INK)
+    single = {s: np.mean(cer[s]) for s in ("left", "right") if s in cer}
+    for setting, color, label in (("left", ORANGE, "left wrist only"), ("right", AQUA, "right wrist only")):
+        if setting in single:
+            m = single[setting]
+            ax.scatter([16], [m], s=60, marker="D", color=color, edgecolors="white", linewidths=1.5, zorder=4,
+                       label=label)
+            other = [v for k, v in single.items() if k != setting]
+            dy = 0 if not other else (5 if m >= other[0] else -5)
+            ax.annotate(f"{label} {m:.1f}", (16, m), xytext=(-9, dy), textcoords="offset points",
+                        fontsize=7.5, color=INK, ha="right", va="center")
+    controls = [(s, re.match(r"both(\d+)(c?)(?:s(\d+))?$", s)) for s in cer if re.match(r"both\d+(c|s\d+|cs\d+)$", s)]
+    for s, m in controls:
+        k, contiguous, start = int(m.group(1)), m.group(2), m.group(3)
+        text = "contiguous" if contiguous else f"shifted (start {start})"
+        mk = "s" if contiguous else "^"
+        y = np.mean(cer[s])
+        ax.scatter([2 * k], [y], s=40, marker=mk, facecolors="white", edgecolors=BLUE, linewidths=1.5, zorder=4)
+        ax.annotate(f"{k}/band {text} {y:.1f}", (2 * k, y), xytext=(-6, 0), textcoords="offset points",
+                    fontsize=7, color=MUTED, ha="right", va="center")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks([2, 4, 8, 16, 32])
+    ax.set_xticklabels(["2\n(1/band)", "4\n(2)", "8\n(4)", "16\n(8)", "32\n(16)"])
+    top = max([*means, *single.values(), *(np.mean(cer[s]) for s, _ in controls)])
+    ax.set_ylim(0, top * 1.15)
+    ax.set_xlim(1.6, 40)
+    style(ax, "electrodes in total (per band)", "test CER % (greedy)")
+    ax.legend(frameon=False, fontsize=7.5, loc="lower left", labelcolor=INK)
+    ax.set_title("(a) electrode count", fontsize=9, color=INK, loc="left")
+
+    # (b) error by key hand
+    models = [(s, lbl) for s, lbl in (("both16", "both wrists"), ("left", "left wrist"), ("right", "right wrist"))
+              if s in by_hand]
+    groups = [("left", "left-hand keys", ORANGE), ("right", "right-hand keys", AQUA), ("space", "space", NEUTRAL)]
+    w = 0.26
+    for gi, (h, lbl, color) in enumerate(groups):
+        vals = [np.mean(by_hand[s][h]) if by_hand[s][h] else np.nan for s, _ in models]
+        pos = np.arange(len(models)) + (gi - 1) * w
+        bars = bx.bar(pos, vals, width=w - 0.03, color=color, label=lbl, zorder=3)
+        for b, v in zip(bars, vals):
+            bx.annotate(f"{v:.0f}", (b.get_x() + b.get_width() / 2, v), xytext=(0, 2), textcoords="offset points",
+                        ha="center", fontsize=7, color=INK)
+    bx.set_xticks(np.arange(len(models)))
+    bx.set_xticklabels([lbl for _, lbl in models])
+    bx.set_ylim(0, 105)
+    style(bx, "", "test CER % on those keys")
+    bx.legend(frameon=False, fontsize=7.5, loc="upper center", labelcolor=INK, ncol=3, bbox_to_anchor=(0.5, 1.02))
+    bx.set_title("(b) errors by the hand that types the key", fontsize=9, color=INK, loc="left")
+
+    fig.tight_layout()
+    out = REPO / "figures"
+    out.mkdir(exist_ok=True)
+    for ext in ("pdf", "png"):
+        fig.savefig(out / f"channels.{ext}", dpi=200)
+    print(f"wrote {out}/channels.{{pdf,png}}")
+
+
+if __name__ == "__main__":
+    main()

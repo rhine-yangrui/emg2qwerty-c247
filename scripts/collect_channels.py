@@ -46,8 +46,12 @@ def main() -> None:
     p.add_argument("--out", type=Path, default=REPO / "results" / "channels.csv")
     args = p.parse_args()
 
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                            cwd=REPO).stdout.strip()
+    def commit_at(ts: float) -> str:
+        """Last commit made before the run started (code is rsynced to the VM right after each commit)."""
+        out = subprocess.run(["git", "log", "-1", "--format=%h", f"--until=@{int(ts)}", "HEAD"],
+                             capture_output=True, text=True, cwd=REPO).stdout.strip()
+        return out or "?"
+
     rows, stat_cache = [], {}
     for done in sorted(LOGS.glob("ch_*.done")):
         name = done.name[: -len(".done")]
@@ -79,6 +83,7 @@ def main() -> None:
                 f"{h} {bh[h]['CER']:.2f} (n={bh[h]['n']})" for h in ("left", "right", "space") if h in bh))
         notes.append(f"L4 shared by parallel runs; VM logs/channels/{name}")
         date = dt.date.fromtimestamp(done.stat().st_mtime).isoformat()
+        commit = commit_at(hydra_cfg.stat().st_mtime) if hydra_cfg.exists() else "?"
         base = {"date": date, "member": args.member, "exp_name": name, "branch": "exp/channels", "commit": commit,
                 "max_epochs": epochs, "seed": seed, "params_M": st["params_M"], "MFLOPs_per_s": st["MFLOPs_per_s"]}
         rows.append({**base, "command_overrides": ov, "decoder": "ctc_greedy",
