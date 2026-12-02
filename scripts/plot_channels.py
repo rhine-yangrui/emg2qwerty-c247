@@ -7,6 +7,7 @@
     (mean over seeds, dots = seeds), one hand with all 16, and the coverage controls
     (contiguous block / shifted subset) where present.
 (b) test CER split by the hand that types each key (scripts/channel_analysis.py), seed means.
+channels_pairs: 2 electrodes per band, evenly spaced pair (s, s+8) for s = 0..7 (setting both2s<s>).
 """
 
 from __future__ import annotations
@@ -106,7 +107,8 @@ def main() -> None:
             dy = 0 if not other else (5 if m >= other[0] else -5)
             ax.annotate(f"{label} {m:.1f}", (16, m), xytext=(-9, dy), textcoords="offset points",
                         fontsize=7.5, color=INK, ha="right", va="center")
-    controls = [(s, re.match(r"both(\d+)(c?)(?:s(\d+))?$", s)) for s in cer if re.match(r"both\d+(c|s\d+|cs\d+)$", s)]
+    # contiguous-block controls only; shifted subsets (incl. the 2/band pair sweep) are in channels_pairs
+    controls = [(s, re.match(r"both(\d+)(c?)(?:s(\d+))?$", s)) for s in cer if re.match(r"both\d+cs?\d*$", s)]
     for s, m in controls:
         k, contiguous, start = int(m.group(1)), m.group(2), m.group(3)
         text = "contiguous" if contiguous else f"shifted (start {start})"
@@ -152,6 +154,38 @@ def main() -> None:
     for ext in ("pdf", "png"):
         fig.savefig(out / f"channels.{ext}", dpi=200)
     print(f"wrote {out}/channels.{{pdf,png}}")
+    pairs(cer, out)
+
+
+def pairs(cer: dict[str, list[float]], out: Path) -> None:
+    """2 electrodes per band: which pair (s, s+8) is kept."""
+    starts = [s for s in range(8) if (f"both2s{s}" if s else "both2") in cer]
+    if len(starts) < 3:
+        return
+    fig, ax = plt.subplots(figsize=(4.6, 3.0))
+    for ref, label in (("both4", "4/band evenly spaced"), ("both16", "all 16/band")):
+        if ref in cer:
+            y = np.mean(cer[ref])
+            ax.axhline(y, color=MUTED, linewidth=1, linestyle=(0, (4, 3)), zorder=1)
+            ax.annotate(f"{label} {y:.1f}", (7.45, y), xytext=(0, 3), textcoords="offset points", ha="right",
+                        va="bottom", fontsize=7, color=MUTED)
+    for s in starts:
+        vals = cer[f"both2s{s}" if s else "both2"]
+        m = np.mean(vals)
+        ax.scatter([s] * len(vals), vals, s=12, color=BLUE, alpha=0.45, linewidths=0, zorder=2)
+        ax.scatter([s], [m], s=45, color=BLUE, edgecolors="white", linewidths=1.5, zorder=3)
+        ax.annotate(f"{m:.1f}", (s, m), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=7,
+                    color=INK)
+    ax.set_xticks(range(8))
+    ax.set_xticklabels([f"{s},{s + 8}" for s in range(8)])
+    ax.set_xlim(-0.5, 7.5)
+    ax.set_ylim(0, max(np.mean(cer[f"both2s{s}" if s else "both2"]) for s in starts) * 1.2)
+    style(ax, "electrodes kept on each band (index i, i+8)", "test CER % (greedy)")
+    ax.set_title("2 electrodes per band: which pair", fontsize=9, color=INK, loc="left")
+    fig.tight_layout()
+    for ext in ("pdf", "png"):
+        fig.savefig(out / f"channels_pairs.{ext}", dpi=200)
+    print(f"wrote {out}/channels_pairs.{{pdf,png}}")
 
 
 if __name__ == "__main__":
