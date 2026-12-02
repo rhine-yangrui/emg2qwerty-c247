@@ -70,14 +70,21 @@ def placements(cer: dict, k: int) -> dict[int, str]:
 
 
 def val_pick(val: dict, places: dict[int, str]) -> int:
-    """Start of the placement with the lowest seed-mean val CER (selection never uses test)."""
-    return min(places, key=lambda st: np.mean(val[places[st]]))
+    """Start of the placement with the lowest seed-1501 val CER: every placement has a seed-1501 run, so
+    candidates are compared at equal seed count (a 3-seed mean vs. single seeds would favour the latter's
+    noise). Selection never uses test."""
+    return min(places, key=lambda st: val[places[st]][0])
+
+
+def sd(v: list[float]) -> float:
+    """Sample std over seeds (ddof=1); 0 for a single seed."""
+    return float(np.std(v, ddof=1)) if len(v) > 1 else 0.0
 
 
 def fmt(v: list[float]) -> str:
     if not v:
         return "–"
-    return f"{np.mean(v):.2f} ± {np.std(v):.2f} (n={len(v)})" if len(v) > 1 else f"{v[0]:.2f}"
+    return f"{np.mean(v):.2f} ± {sd(v):.2f} (n={len(v)})" if len(v) > 1 else f"{v[0]:.2f}"
 
 
 def table() -> None:
@@ -120,7 +127,7 @@ def main() -> None:
     ks = [k for k in (1, 2, 4, 8, 16) if f"both{k}" in cer]
     xs = [2 * k for k in ks]
     means = [np.mean(cer[f"both{k}"]) for k in ks]
-    stds = [np.std(cer[f"both{k}"]) if len(cer[f"both{k}"]) > 1 else 0 for k in ks]
+    stds = [sd(cer[f"both{k}"]) for k in ks]
     ranged = {k: placements(cer, k) for k in ks if len(placements(cer, k)) > 1}
     for k, pl in ranged.items():  # placement range behind the line
         pm = [np.mean(cer[s]) for s in pl.values()]

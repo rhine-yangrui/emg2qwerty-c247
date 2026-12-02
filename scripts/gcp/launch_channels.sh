@@ -24,9 +24,10 @@ data_overrides() { # $1=setting -> transform/module overrides (shared by trainin
             # block (c), first electrode <start> (default 0)
             [[ "$1" =~ ^both([0-9]+)(c?)(s([0-9]+))?$ ]] || { echo "bad setting: $1" >&2; return 1; }
             local k=${BASH_REMATCH[1]} c=${BASH_REMATCH[2]} s=${BASH_REMATCH[4]:-0}
-            echo "select_electrodes.num_channels=$k +module.electrode_channels=$k module.in_features=$((33 * k))" \
-                 "$([[ -n $c ]] && echo "select_electrodes.contiguous=true")" \
-                 "$([[ $s != 0 ]] && echo "select_electrodes.start=$s")" ;;
+            local ov=("select_electrodes.num_channels=$k" "+module.electrode_channels=$k" "module.in_features=$((33 * k))")
+            [[ -n $c ]] && ov+=("select_electrodes.contiguous=true")
+            [[ $s != 0 ]] && ov+=("select_electrodes.start=$s")
+            echo "${ov[*]}" ;;
     *)      echo "unknown setting: $1" >&2; return 1 ;;
   esac
 }
@@ -52,6 +53,8 @@ worker() {
     ov=$(overrides "$name"); setting=${name#ch_}; setting=${setting%%_*}
     echo "$(date +%T) start $name: $ov"
     # shellcheck disable=SC2086
+    # exact code version: commit + any uncommitted changes in the synced tree
+    { git rev-parse --short HEAD; git status --porcelain -- emg2qwerty config scripts; } > "logs/channels/$name.commit" 2>&1 || true
     local rc=0
     python -m emg2qwerty.train $ov hydra.run.dir="logs/channels/$name" > "logs/channels/$name.out" 2>&1 || rc=$?
     echo $rc > "logs/channels/$name.done"

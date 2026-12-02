@@ -18,6 +18,8 @@ import json
 import re
 import subprocess
 import sys
+
+import yaml
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -30,9 +32,9 @@ LOGS = REPO / "logs" / "channels"
 
 
 def overrides_of(name: str) -> str:
-    out = subprocess.run(["bash", str(REPO / "scripts/gcp/launch_channels.sh"), "overrides", name],
-                         capture_output=True, text=True, check=True, cwd=REPO)
-    return out.stdout.strip()
+    """The overrides the run was actually launched with (Hydra's record), minus its log dir."""
+    ov = yaml.safe_load((LOGS / name / "hydra_configs" / "overrides.yaml").read_text())
+    return " ".join(o for o in ov if not o.startswith("hydra.run.dir="))
 
 
 def last_metric(text: str, key: str) -> float | None:
@@ -84,7 +86,12 @@ def main() -> None:
                 f"{h} {bh[h]['CER']:.2f} (n={bh[h]['n']})" for h in ("left", "right", "space") if h in bh))
         notes.append(f"L4 shared by parallel runs; VM logs/channels/{name}")
         date = dt.date.fromtimestamp(done.stat().st_mtime).isoformat()
-        commit = commit_at(hydra_cfg.stat().st_mtime) if hydra_cfg.exists() else "?"
+        rec = LOGS / f"{name}.commit"  # written by the worker at launch (runs before 2026-12-03 lack it)
+        if rec.exists():
+            lines = rec.read_text().split("\n")
+            commit = lines[0].strip() + ("+dirty" if any(l.strip() for l in lines[1:]) else "")
+        else:
+            commit = commit_at(hydra_cfg.stat().st_mtime) if hydra_cfg.exists() else "?"
         base = {"date": date, "member": args.member, "exp_name": name, "branch": "exp/channels", "commit": commit,
                 "max_epochs": epochs, "seed": seed, "params_M": st["params_M"], "MFLOPs_per_s": st["MFLOPs_per_s"]}
         rows.append({**base, "command_overrides": ov, "decoder": "ctc_greedy",
