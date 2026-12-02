@@ -158,6 +158,92 @@ sweep requires it:
 | 5 Channels | (a) one hand: `to_tensor.fields=[emg_left]` or `[emg_right]`, `module.num_bands=1`, no temporal jitter; errors split by keyboard half. (b) both hands, 16/8/4/2 evenly spaced electrodes per band: `module.electrode_channels=k`, `in_features = 33k` | select electrodes **after** band rotation |
 | 6 Data | 1 / 2 / 4 / 8 / 16 (ref) train sessions, nested subsets | match total steps: scale `max_epochs`, `lr_scheduler.scheduler.warmup_epochs`, `trainer.check_val_every_n_epoch` by (all train windows / subset windows); 2–3 different subsets at 1–2 sessions |
 
+### RQ5 — How many electrodes, and which hand? (`exp/channels`)
+
+Anchor, 40 epochs. Test CER %; greedy = mean ± std over seeds 1501/1502/1503 where several seeds were run (seed
+std ≤ 0.44 everywhere), else seed 1501; beam+LM = `tune_lm.py --fixed 2 2`, seed 1501, whole sessions.
+"Key hand" columns: greedy test CER on the keys typed by that hand (touch-typing assignment; Space separate),
+from `scripts/channel_analysis.py`. **Wherever a "best" placement is named, it was chosen by val CER and its test
+CER is reported**; test was never used for selection. All runs: `results/channels.csv`; figures:
+`figures/channels.pdf`, `figures/channels_pairs.pdf`; tables: `python scripts/plot_channels.py --table`.
+
+| setting | electrodes | params (M) | test greedy | test beam+LM | left-hand keys | right-hand keys | space |
+|---|---|---|---|---|---|---|---|
+| both wrists, 16/band (= anchor) | 32 | 6.92 | **15.53 ± 0.13** | **8.11** | 16.0 | 18.1 | 3.6 |
+| both wrists, 8/band (0, 2, …, 14) | 16 | 6.72 | 16.79 | 9.14 | 17.0 | 19.5 | 5.5 |
+| both wrists, 4/band (0, 4, 8, 12) | 8 | 6.61 | 19.91 ± 0.19 | 10.57 | 20.5 | 22.9 | 6.0 |
+| both wrists, 2/band (0, 8) | 4 | 6.56 | 38.07 ± 0.34 | 30.52 | 44.3 | 37.3 | 11.8 |
+| both wrists, 2/band, pair chosen on val (5, 13) | 4 | 6.56 | 22.45 ± 0.25 | – | 25.1 | 23.9 | 5.1 |
+| both wrists, 1/band (0) | 2 | 6.54 | 49.86 | 45.15 | 53.4 | 53.4 | 20.1 |
+| both wrists, 1/band, electrode chosen on val (5) | 2 | 6.54 | 32.12 | – | 36.4 | 33.1 | 8.5 |
+| right wrist only, 16 | 16 | 5.54 | 44.88 ± 0.10 | 40.44 | 72.5 | 20.8 | 7.5 |
+| left wrist only, 16 | 16 | 5.54 | 48.88 ± 0.44 | 43.83 | 23.3 | 80.9 | 47.4 |
+
+The 16/band run is bit-identical to the anchor (seed 1501: val 14.53 / test 15.69): electrode selection is the
+identity at 16, so the default path is unchanged.
+
+**Which hand: both, and they are not interchangeable.**
+- One wrist with all 16 electrodes (44.9 right / 48.9 left) is worse than 2 electrodes on each wrist even when they
+  are placed badly (38.1 at electrodes 0, 8), and worse than a single electrode per wrist if it is chosen on val
+  (32.1 at electrode 5; single seed). For a fixed electrode budget, splitting it over both wrists beats spending it
+  on one.
+- Split by key, each wrist decodes **its own hand's keys almost as well as the full model** (left wrist on
+  left-hand keys 23.3 vs 16.0 with both; right 20.8 vs 18.1), and the other hand's keys mostly not (72–81; seed
+  1501: deletions are 46 % of these errors for the right wrist and 66 % for the left, i.e. those keystrokes are
+  largely not seen at all). Parameter count does not explain the gap: the both-wrist 1/band models have more
+  parameters (6.54 M vs 5.54 M) and range from 32 to 50 depending on the electrode.
+- **Space comes from the right wrist** (7.5 with the right wrist alone vs 47.4 with the left): apparently this
+  subject hits Space with the right thumb. Together with the right-hand keys this is why the right wrist alone is
+  4 points better.
+- The LM recovers less for one wrist (seed 1501: right −4.5, left −5.6) than for both (−7.6): it can fill in a
+  misread key from context, but not half of the keystrokes.
+
+**How many electrodes: 4–8 per wrist if spread out; at 1–2 per wrist the answer depends on placement.**
+- With 4–16 per band the count curve is robust: 16 → 8 per band costs 1.1–1.3 points greedy (seed 1501 / 3-seed
+  mean) and 1.0 with the LM; 8 → 4 another 3.1 / 1.4. With the LM, 4 evenly spaced electrodes per wrist (8 in total)
+  reach 10.6 vs 8.1 with all 32. At 4/band the two evenly spaced subsets agree (0, 4, 8, 12: 19.91 ± 0.19;
+  2, 6, 10, 14: 19.84), but spreading matters: a contiguous block 0–3 gives 27.94.
+- **Below 4 per band the curve is not a property of the count alone** (`figures/channels.pdf` (a): grey bars = range
+  over placements). The "evenly spaced from electrode 0" line (38.1 at 2/band, 49.9 at 1/band) happens to use poor
+  electrodes; over the placements tested, 2/band ranges 22.4–38.1 and 1/band 32.1–50.3. The size of the drop from 4
+  to 1–2 electrodes per band should therefore be quoted as a range, not as one number.
+
+2 electrodes per band, evenly spaced pair (i, i+8), the same pair on both wrists (`figures/channels_pairs.pdf`):
+
+| electrodes | 0, 8 | 1, 9 | 2, 10 | 3, 11 | 4, 12 | **5, 13** | 6, 14 | 7, 15 |
+|---|---|---|---|---|---|---|---|---|
+| val | 37.25 ± 0.24 | 32.81 | 28.11 | 24.90 | 23.77 ± 0.04 | **22.55 ± 0.04** | 25.65 | 34.23 |
+| test | 38.07 ± 0.34 | 32.72 | 27.88 | 25.39 | 23.11 ± 0.27 | **22.45 ± 0.25** | 26.43 | 33.63 |
+| seeds | 3 | 1 | 1 | 1 | 2 | 2 | 1 | 1 |
+
+A contiguous pair (0, 1) gives 34.36. 1 electrode per band, the same index on both wrists (seed 1501):
+
+| electrode | 0 | 4 | **5** | 8 | 12 | 13 |
+|---|---|---|---|---|---|---|
+| val | 48.40 | 32.54 | **30.44** | 47.72 | 49.49 | 47.05 |
+| test | 49.86 | 33.30 | **32.12** | 46.40 | 50.27 | 47.27 |
+
+- CER varies smoothly with the position of the pair around the band: best for pairs around electrodes 4–5 (+12–13),
+  worst around 0 / 8 and 7 / 15. The val-chosen pair (5, 13) and its neighbour (4, 12) are within 1 point of each
+  other on two seeds each, so we read this as "the region around electrodes 4–5", not as one optimal pair.
+- Alone, electrodes 4 and 5 are by far the most informative (33.3 / 32.1, vs 46–50 for 0, 8, 12, 13), yet adding
+  the poor electrode 12 or 13 to them still gains ~10 points (4 → 4, 12: 33.3 → 23.1; 5 → 5, 13: 32.1 → 22.4).
+  Electrodes on the opposite side of the band add complementary information.
+- These placement results are mostly single-seed (seed std is ≤ 0.44 wherever we have several seeds, far smaller
+  than the 15–18-point placement effects), and the same index is used on both wrists, so they do not tell which
+  wrist the good electrodes help on.
+
+Caveats: 40 epochs (the anchor is not converged; RQ1: 100 epochs → 14.48), single subject, test = one session.
+Electrode index i means the same band position on both wrists; whether it covers the same muscle on the left and
+right forearm is unknown. The rotation-invariant MLP pools over ±1 *index* shifts of the kept electrodes, i.e. over
+±16/k physical positions at k electrodes per band; band rotation augmentation (±1 physical electrode) is applied
+before the selection, so the kept electrodes still jitter by ±1 position in training.
+
+Reproduce (on the VM): `bash scripts/gcp/launch_channels.sh add ch_<setting>_40ep_s<seed> ...` then
+`bash scripts/gcp/launch_channels.sh lanes 3`; setting = `both<k>[c][s<start>]` (k electrodes per band, evenly
+spaced or contiguous `c`, first electrode `start`), `left`, `right`. LM: `bash scripts/gcp/lm_channels.sh <run>...`;
+CSV: `python scripts/collect_channels.py`; figures + README tables: `python scripts/plot_channels.py --table`.
+
 ## Evaluation protocol
 
 - Splits fixed in `config/user/single_user.yaml` (16 train / 1 val / 1 test session). Select on val, report test.
@@ -203,9 +289,9 @@ RQ1–3 runs: `scripts/gcp/launch_phase1.sh`; their LM tuning: `scripts/gcp/phas
 |---|---|
 | `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule`, `RNNCTCModule`, `TransformerCTCModule`, `CNNTDSCTCModule` (all take `num_bands` / `electrode_channels`) |
 | `emg2qwerty/modules.py` | `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder`, `TemporalConvDownsample`, `chunked_forward`, front-end blocks |
-| `emg2qwerty/transforms.py` | log-spectrogram + augmentations |
+| `emg2qwerty/transforms.py` | log-spectrogram + augmentations; `SelectElectrodes` (RQ5 electrode subsets) |
 | `config/model/*.yaml` | one file per model |
-| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `export_curves.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
+| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `export_curves.py`, `channel_analysis.py` / `collect_channels.py` / `plot_channels.py` (RQ5), `gcp/` (VM creation, setup, phase-1 and RQ5 launchers) |
 | `figures/` | training curves (`curves.csv`) and report figures, from `scripts/export_curves.py` |
 
 A model that downsamples in time must override `emission_lengths()` (see `RNNCTCModule`).

@@ -9,8 +9,9 @@ band_rotation:
     _target_: emg2qwerty.transforms.RandomBandRotation
     offsets: [-1, 0, 1]
 
-# RQ5: evenly spaced electrode subset per band; 16 = all (identity).
-# Override with select_electrodes.num_channels=k module.electrode_channels=k module.in_features=33k
+# RQ5: electrode subset per band (evenly spaced, or a contiguous block); 16 = all (identity).
+# Override with select_electrodes.num_channels=k +module.electrode_channels=k module.in_features=33k
+# [select_electrodes.start=s] [select_electrodes.contiguous=true]; see scripts/gcp/launch_channels.sh
 select_electrodes:
   _target_: emg2qwerty.transforms.SelectElectrodes
   num_channels: 16

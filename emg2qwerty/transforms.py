@@ -135,7 +135,7 @@ class SelectElectrodes:
 
     Args:
         num_channels (int): Electrodes kept per band. Must divide
-            ``total_channels``. (default: 16)
+            ``total_channels`` unless ``contiguous``. (default: 16)
         total_channels (int): Electrodes per band in the input. (default: 16)
         start (int): Index of the first kept electrode, in
             [0, total_channels // num_channels) for even spacing, or
