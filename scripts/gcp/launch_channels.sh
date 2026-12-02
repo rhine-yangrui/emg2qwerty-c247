@@ -11,7 +11,7 @@
 # <name>.analysis.out. Workers exit when the queue is empty; `add` more and start a new lane.
 set -euo pipefail
 
-Q=logs/channels/queue.txt
+Q=${QUEUE:-logs/channels/queue.txt}  # QUEUE=<file> for an independent queue (e.g. a lane with newer code)
 ANCHOR="user=single_user model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0 num_workers=1"
 
 data_overrides() { # $1=setting -> transform/module overrides (shared by training and analysis)
@@ -70,7 +70,7 @@ case "${1:-}" in
   lanes)
     tmux has-session -t channels 2>/dev/null || tmux new-session -d -s channels -n monitor "watch -n 30 nvidia-smi"
     for i in $(seq 1 "${2:?N}"); do
-      tmux new-window -t channels -n "lane$i-$(date +%s)" "bash $0 worker 2>&1 | tee -a logs/channels/lanes.log; bash"
+      tmux new-window -t channels -n "lane$i-$(date +%s)" "QUEUE=$Q bash $0 worker 2>&1 | tee -a logs/channels/lanes.log; bash"
       sleep 60  # stagger start-up (data loading / GPU memory spikes)
     done ;;
   worker) worker ;;
