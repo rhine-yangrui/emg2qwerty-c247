@@ -4,8 +4,9 @@
 #   bash scripts/gcp/launch_channels.sh lanes N         # start N parallel workers (tmux session "channels");
 #                                                       # QUEUE=<file> before add/lanes: separate queue
 #   bash scripts/gcp/launch_channels.sh overrides NAME  # print the Hydra overrides of a run
-# Run names: ch_<setting>_40ep_s<seed>, setting = both<k>[c][s<start>] (both hands, k evenly spaced electrodes
-# per band, k in 16/8/4/2/1; c = contiguous block instead; s<start> = first electrode), left or right (one band, all 16 electrodes, no temporal jitter).
+# Run names: ch_<setting>_40ep_s<seed>, setting = both<k>[c][s<start>][r0] (both hands, k evenly spaced electrodes
+# per band, k in 16/8/4/2/1; c = contiguous block instead; s<start> = first electrode; r0 = no band-rotation
+# augmentation), left or right (one band, all 16 electrodes, no temporal jitter).
 # Base = the anchor (CNN+biLSTM s4 + grad clipping), 40 epochs. Each worker pops the next queued
 # run, trains it, then runs scripts/channel_analysis.py (greedy CER split by keyboard half) on the
 # best checkpoint. Outputs: logs/channels/<name>/ (Hydra dir), <name>.out, <name>.done (exit code),
@@ -20,13 +21,14 @@ data_overrides() { # $1=setting -> transform/module overrides (shared by trainin
     left)   echo "to_tensor.fields=[emg_left] +module.num_bands=1" ;;
     right)  echo "to_tensor.fields=[emg_right] +module.num_bands=1" ;;
     both16) echo "" ;;
-    both*)  # both<k>[c][s<start>]: k electrodes per band, evenly spaced (default) or a contiguous
-            # block (c), first electrode <start> (default 0)
-            [[ "$1" =~ ^both([0-9]+)(c?)(s([0-9]+))?$ ]] || { echo "bad setting: $1" >&2; return 1; }
-            local k=${BASH_REMATCH[1]} c=${BASH_REMATCH[2]} s=${BASH_REMATCH[4]:-0}
+    both*)  # both<k>[c][s<start>][r0]: k electrodes per band, evenly spaced (default) or a contiguous
+            # block (c), first electrode <start> (default 0); r0 = band rotation off (offsets [0])
+            [[ "$1" =~ ^both([0-9]+)(c?)(s([0-9]+))?(r0)?$ ]] || { echo "bad setting: $1" >&2; return 1; }
+            local k=${BASH_REMATCH[1]} c=${BASH_REMATCH[2]} s=${BASH_REMATCH[4]:-0} r=${BASH_REMATCH[5]}
             local ov=("select_electrodes.num_channels=$k" "+module.electrode_channels=$k" "module.in_features=$((33 * k))")
             [[ -n $c ]] && ov+=("select_electrodes.contiguous=true")
             [[ $s != 0 ]] && ov+=("select_electrodes.start=$s")
+            [[ -n $r ]] && ov+=("band_rotation.transform.offsets=[0]")
             echo "${ov[*]}" ;;
     *)      echo "unknown setting: $1" >&2; return 1 ;;
   esac
