@@ -135,10 +135,17 @@ def main() -> None:
                 zorder=1, label="range over placements" if k == min(ranged) else None)
     ax.errorbar(xs, means, yerr=stds, color=BLUE, linewidth=2, marker="o", markersize=6,
                 capsize=3, zorder=3, label="both wrists, evenly spaced from electrode 0")
+    block_ys = defaultdict(list)  # contiguous-block controls per k, to keep the line's labels clear of theirs
+    for s in cer:
+        m = re.fullmatch(r"both(\d+)cs?\d*", s)
+        if m:
+            block_ys[int(m.group(1))].append(np.mean(cer[s]))
     for x, k in zip(xs, ks):
         vals = cer[f"both{k}"]
+        y = np.mean(vals)
         ax.scatter([x] * len(vals), vals, s=10, color=BLUE, alpha=0.45, zorder=2, linewidths=0)
-        ax.annotate(f"{np.mean(vals):.1f}", (x, np.mean(vals)), xytext=(5, 5), textcoords="offset points",
+        below = any(0 < b - y < 6 for b in block_ys.get(k, []))
+        ax.annotate(f"{y:.1f}", (x, y), xytext=(5, -11 if below else 5), textcoords="offset points",
                     fontsize=7.5, color=INK)
     first = True
     for k, pl in ranged.items():
@@ -160,15 +167,21 @@ def main() -> None:
             dy = 0 if not other else (5 if m >= other[0] else -5)
             ax.annotate(f"{label} {m:.1f}", (16, m), xytext=(-9, dy), textcoords="offset points",
                         fontsize=7.5, color=INK, ha="right", va="center")
+    # contiguous-block controls (any start); labels of blocks within 1.5 CER of each other are merged
     controls = [(s, int(re.match(r"both(\d+)c", s).group(1))) for s in cer if re.fullmatch(r"both\d+cs?\d*", s)]
     for i, (s, k) in enumerate(sorted(controls, key=lambda c: c[1])):
-        y = np.mean(cer[s])
-        ax.scatter([2 * k], [y], s=40, marker="s", facecolors="white", edgecolors=MUTED, linewidths=1.5, zorder=4,
-                   label="adjacent electrodes (contiguous block)" if i == 0 else None)
+        ax.scatter([2 * k], [np.mean(cer[s])], s=40, marker="s", facecolors="white", edgecolors=MUTED,
+                   linewidths=1.5, zorder=4, label="adjacent electrodes (contiguous block)" if i == 0 else None)
+    for k in sorted({k for _, k in controls}):
+        ys = sorted(np.mean(cer[s]) for s, kk in controls if kk == k)
+        groups = [[ys[0]]]
+        for y in ys[1:]:
+            (groups[-1].append(y) if y - groups[-1][-1] < 1.5 else groups.append([y]))
         right = k >= 4  # left of 8 electrodes the line and placement ranges are in the way on the right
-        ax.annotate(f"{y:.1f}", (2 * k, y), xytext=(7 if right else -7, 0),
-                    textcoords="offset points", fontsize=7, color=MUTED, ha="left" if right else "right",
-                    va="center")
+        for g in groups:
+            text = "/".join(f"{y:.1f}" for y in g)
+            ax.annotate(text, (2 * k, np.mean(g)), xytext=(7 if right else -7, 0), textcoords="offset points",
+                        fontsize=7, color=MUTED, ha="left" if right else "right", va="center")
     ax.set_xscale("log", base=2)
     ax.set_xticks([2, 4, 8, 16, 32])
     ax.set_xticklabels(["2\n(1/band)", "4\n(2)", "8\n(4)", "16\n(8)", "32\n(16)"])

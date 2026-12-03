@@ -163,7 +163,7 @@ sweep requires it:
 Anchor, 40 epochs. Test CER %. Greedy = mean ± sample std (ddof = 1) over seeds where several were run:
 **3 seeds** (1501/1502/1503) for 16/band, 4/band (0, 4, 8, 12), 2/band (0, 8), left wrist, right wrist; **2 seeds**
 (1501/1502) for the pairs (4, 12) and (5, 13); **every other row is seed 1501 only**, including 8/band, all
-contiguous/shifted controls, all 1/band electrodes and **all beam+LM numbers** (`tune_lm.py --fixed 2 2`, whole
+contiguous/shifted/no-rotation controls, all 1/band electrodes and **all beam+LM numbers** (`tune_lm.py --fixed 2 2`, whole
 sessions). Seed std is ≤ 0.54 on test (≤ 0.76 on val); test-session sampling noise alone is ≈ 0.6 points at
 CER 20 % (binomial, 4627 keys), so differences of about a point are not resolved. "Key hand" columns: greedy test
 CER on the keys typed by that hand (touch-typing assignment; Space separate), from `scripts/channel_analysis.py`;
@@ -207,16 +207,18 @@ default path is unchanged.
   left 2028; Space accounts for 0.8 vs 5.1 CER points).
 - LM gains (greedy → beam+LM, seed 1501): 16/band −7.6, 8/band −7.7, 4/band −9.5, 2/band (0, 8) −7.2,
   1/band (0) −4.7, right wrist −4.5, left wrist −5.6. The gain depends on the starting CER; at similar greedy CER the left wrist
-  (49.4 → 43.8, −5.6) and the both-wrist 1/band (0) model (49.9 → 45.2, −4.7) gain about the same, so these
+  (49.4 → 43.8, −5.6) and the both-wrist 1/band (0) model (49.9 → 45.1, −4.7) gain about the same, so these
   numbers do not show a specific limitation of the LM for one wrist.
 
 **How many electrodes: 4–8 per wrist lose little; at 1–2 per wrist the answer depends on placement.**
 - From 16 down to 4 per band CER degrades gracefully (seed 1501, greedy / LM): 16 → 8 per band +1.1 / +1.0,
   8 → 4 +3.3 / +1.4. With the LM, 4 evenly spaced electrodes per wrist (8 in total) reach 10.6 vs 8.1 with all 32
   (single seed). The two evenly spaced 4/band subsets we tested agree (0, 4, 8, 12: 19.91 ± 0.23;
-  2, 6, 10, 14: 19.84). The one contiguous block we tested (0–3) was worse (27.94), but that block also lies in a
-  region that is weak in the pair and single-electrode sweeps, and at 2/band the contiguous pair (0, 1) = 34.36 was
-  *better* than the spread pair (0, 8) = 38.07. Coverage and placement are therefore not separated by these runs.
+  2, 6, 10, 14: 19.84). Both contiguous blocks of 4 we tested (single seed) are worse than the spread subsets, and
+  their placement matters too: block 0–3 (a weak region) 27.94, block 4–7 (the best region) 24.08, vs 19.8–19.9 spread out. So even on the
+  best electrodes, four adjacent ones lose ~4 points to four spread around the wrist. (At 2/band the comparison
+  depends on placement: the adjacent pair (0, 1) = 34.36 beats the spread pair (0, 8) = 38.07, but the adjacent
+  pairs (4, 5) = 28.83 / (5, 6) = 28.57 lose to the spread pairs (4, 12) = 23.11 / (5, 13) = 22.45.)
 - **Below 4 per band the curve is not a property of the count alone** (`figures/channels.pdf` (a): grey bars =
   range over placements). The "evenly spaced from electrode 0" line (38.1 at 2/band, 49.9 at 1/band) happens to
   use poor electrodes; across placements, 2/band ranges 22.4–38.1 (all 8 pairs) and 1/band 32.1–55.5 (all 16
@@ -246,25 +248,27 @@ A contiguous pair (0, 1) gives 34.36. 1 electrode per band, the same index on bo
   poor (46–56). Electrode 5 is the val pick among all 16, the same as among the first six. Because of the ±1
   rotation before selection (Caveats), neighbouring electrodes share training inputs, so this profile has
   ±1-electrode resolution.
-- Adding a second electrode helps a lot even when that electrode is weak on its own: 4 → (4, 12): 33.3 → 23.1;
-  5 → (5, 13): 32.1 → 22.4 (electrodes 12 / 13 alone: 50.3 / 47.3). We did not test adding an *adjacent*
-  electrode (e.g. (4, 5)), so this shows that two electrodes beat one, not that the opposite side of the band is
-  special.
+- A second electrode on the *opposite* side of the band helps more than an adjacent one, even though it is weak
+  on its own (electrodes 12 / 13 alone: 50.3 / 47.3): 4 → (4, 12): 33.3 → 23.1 and 5 → (5, 13): 32.1 → 22.4
+  (−10), vs 4 → (4, 5): 33.3 → 28.8 and 5 → (5, 6): 32.1 → 28.6 (−4). The adjacent pairs and single electrodes
+  are single-seed, but the ~6-point difference is far above the noise level.
 
 Caveats: 40 epochs (the anchor is not converged; RQ1: 100 epochs → 14.48), single subject, test = one session.
 Electrode index i means the same band position on both wrists; whether it covers the same muscle on the left and
 right forearm is unknown. **Band rotation (±1 electrode) is applied before the selection**, so e.g. the
 "electrode 5" model is trained on electrodes 4, 5 and 6 (a third of the time each) and tested on 5 only. Two
 consequences: neighbouring placements are not independent measurements (the placement resolution is ±1
-electrode), and the train/test input mismatch grows as k shrinks, which may inflate the 1–2/band numbers. A control
-without rotation (`band_rotation.transform.offsets=[0]`) was not run. The rotation-invariant MLP pools over ±1
-*index* shifts of the kept electrodes, i.e. over ±16/k physical positions at k electrodes per band. Per-hand
+electrode), and the train/test input mismatch grows as k shrinks. A control without rotation
+(`band_rotation.transform.offsets=[0]`, settings `…r0`, seed 1501) does not improve the sparse models: electrode 5
+val 30.95 / test 33.59 vs 30.44 / 32.12 with rotation; pair (5, 13) val 22.02 / test 23.19 vs 22.51 / 22.20 (same
+seed). So the rotation does not appear to inflate the 1–2/band numbers; the ±1 resolution caveat remains.
+The rotation-invariant MLP pools over ±1 *index* shifts of the kept electrodes, i.e. over ±16/k physical positions at k electrodes per band. Per-hand
 values depend on how Levenshtein breaks ties between equally short alignments (a substitution+insertion can be
 charged to either hand); totals do not.
 
 Reproduce (on the VM): `bash scripts/gcp/launch_channels.sh add ch_<setting>_40ep_s<seed> ...` then
-`bash scripts/gcp/launch_channels.sh lanes 3`; setting = `both<k>[c][s<start>]` (k electrodes per band, evenly
-spaced or contiguous `c`, first electrode `start`), `left`, `right`. LM: `bash scripts/gcp/lm_channels.sh <run>...`;
+`bash scripts/gcp/launch_channels.sh lanes 3`; setting = `both<k>[c][s<start>][r0]` (k electrodes per band,
+evenly spaced or contiguous `c`, first electrode `start`, `r0` = no band rotation), `left`, `right`. LM: `bash scripts/gcp/lm_channels.sh <run>...`;
 CSV + `results/channel_analysis/`: `python scripts/collect_channels.py`; figures + README tables:
 `python scripts/plot_channels.py --table`.
 
