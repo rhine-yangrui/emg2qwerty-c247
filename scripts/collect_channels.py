@@ -6,7 +6,8 @@ Per run: best-val-checkpoint val/test greedy CER from <name>.out (trainer.valida
 checkpoint; test = whole session), params/MFLOPs from scripts/model_stats.py, wall time from the
 Hydra dir creation to <name>.done, and in `notes` the test IER/DER/SER plus the keyboard-half split
 from <name>/channel_analysis.json. Beam+LM rows (from <name>/lm_tuning/results_fixed.json, written
-by `tune_lm.py --fixed 2 2`) are added as separate rows, like results.csv does.
+by `tune_lm.py --fixed 2 2`) are added as separate rows, like results.csv does. Each run's
+channel_analysis.json (per-hand S/D/I counts, val and test) is copied to results/channel_analysis/<name>.json.
 """
 
 from __future__ import annotations
@@ -80,7 +81,12 @@ def main() -> None:
         notes.append("test " + " ".join(f"{k} {v:.2f}" for k, v in t.items() if v is not None))
         ana = run_dir / "channel_analysis.json"
         if ana.exists():
-            a = json.loads(ana.read_text())["test"]
+            full = json.loads(ana.read_text())
+            full["checkpoint"] = full["checkpoint"].split("/emg2qwerty/", 1)[-1]  # repo-relative
+            copy = args.out.parent / "channel_analysis" / f"{name}.json"  # per-hand S/D/I counts, in git
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(json.dumps(full, indent=2))
+            a = full["test"]
             bh = a["by_hand"]
             notes.append("test CER by key hand: " + " ".join(
                 f"{h} {bh[h]['CER']:.2f} (n={bh[h]['n']})" for h in ("left", "right", "space") if h in bh))

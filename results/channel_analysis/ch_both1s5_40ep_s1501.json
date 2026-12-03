@@ -1,0 +1,91 @@
+{
+  "checkpoint": "logs/channels/ch_both1s5_40ep_s1501/checkpoints/epoch=38-step=4680.ckpt",
+  "model": "cnn_lstm_ctc",
+  "overrides": [
+    "module.conv_stride=4",
+    "select_electrodes.num_channels=1",
+    "+module.electrode_channels=1",
+    "module.in_features=33",
+    "select_electrodes.start=5"
+  ],
+  "val": {
+    "overall": {
+      "CER": 29.775,
+      "IER": 2.741,
+      "DER": 4.531,
+      "SER": 22.502
+    },
+    "by_hand": {
+      "left": {
+        "n": 2178,
+        "S": 580,
+        "D": 91,
+        "I": 75,
+        "CER": 34.25,
+        "SER": 26.63,
+        "DER": 4.18,
+        "IER": 3.44
+      },
+      "right": {
+        "n": 1853,
+        "S": 423,
+        "D": 111,
+        "I": 43,
+        "CER": 31.14,
+        "SER": 22.83,
+        "DER": 5.99,
+        "IER": 2.32
+      },
+      "space": {
+        "n": 493,
+        "S": 15,
+        "D": 3,
+        "I": 6,
+        "CER": 4.87,
+        "SER": 3.04,
+        "DER": 0.61,
+        "IER": 1.22
+      }
+    }
+  },
+  "test": {
+    "overall": {
+      "CER": 32.116,
+      "IER": 2.853,
+      "DER": 5.338,
+      "SER": 23.925
+    },
+    "by_hand": {
+      "left": {
+        "n": 2285,
+        "S": 636,
+        "D": 122,
+        "I": 73,
+        "CER": 36.37,
+        "SER": 27.83,
+        "DER": 5.34,
+        "IER": 3.19
+      },
+      "right": {
+        "n": 1849,
+        "S": 455,
+        "D": 104,
+        "I": 54,
+        "CER": 33.15,
+        "SER": 24.61,
+        "DER": 5.62,
+        "IER": 2.92
+      },
+      "space": {
+        "n": 493,
+        "S": 16,
+        "D": 21,
+        "I": 5,
+        "CER": 8.52,
+        "SER": 3.25,
+        "DER": 4.26,
+        "IER": 1.01
+      }
+    }
+  }
+}

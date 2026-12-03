@@ -1,0 +1,89 @@
+{
+  "checkpoint": "logs/channels/ch_left_40ep_s1502/checkpoints/epoch=38-step=4680.ckpt",
+  "model": "cnn_lstm_ctc",
+  "overrides": [
+    "module.conv_stride=4",
+    "to_tensor.fields=[emg_left]",
+    "+module.num_bands=1"
+  ],
+  "val": {
+    "overall": {
+      "CER": 45.623,
+      "IER": 2.874,
+      "DER": 24.978,
+      "SER": 17.772
+    },
+    "by_hand": {
+      "left": {
+        "n": 2178,
+        "S": 263,
+        "D": 163,
+        "I": 30,
+        "CER": 20.94,
+        "SER": 12.08,
+        "DER": 7.48,
+        "IER": 1.38
+      },
+      "right": {
+        "n": 1853,
+        "S": 487,
+        "D": 855,
+        "I": 71,
+        "CER": 76.25,
+        "SER": 26.28,
+        "DER": 46.14,
+        "IER": 3.83
+      },
+      "space": {
+        "n": 493,
+        "S": 54,
+        "D": 112,
+        "I": 29,
+        "CER": 39.55,
+        "SER": 10.95,
+        "DER": 22.72,
+        "IER": 5.88
+      }
+    }
+  },
+  "test": {
+    "overall": {
+      "CER": 48.325,
+      "IER": 3.177,
+      "DER": 26.021,
+      "SER": 19.127
+    },
+    "by_hand": {
+      "left": {
+        "n": 2285,
+        "S": 288,
+        "D": 191,
+        "I": 24,
+        "CER": 22.01,
+        "SER": 12.6,
+        "DER": 8.36,
+        "IER": 1.05
+      },
+      "right": {
+        "n": 1849,
+        "S": 511,
+        "D": 886,
+        "I": 89,
+        "CER": 80.37,
+        "SER": 27.64,
+        "DER": 47.92,
+        "IER": 4.81
+      },
+      "space": {
+        "n": 493,
+        "S": 86,
+        "D": 127,
+        "I": 34,
+        "CER": 50.1,
+        "SER": 17.44,
+        "DER": 25.76,
+        "IER": 6.9
+      }
+    }
+  }
+}
