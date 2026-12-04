@@ -5,8 +5,7 @@
 #   bash scripts/rq4/run_rq4.sh summary            # val/test CER, IER, DER, SER of every finished run
 #   bash scripts/rq4/run_rq4.sh lm NAME...         # beam + LM at the anchor's fixed (2, 2), for the curve's endpoints
 # Run names are fs<Hz>_s<seed>, Hz in {2000, 1000, 500, 250}. fs2000 is the anchor itself (rerun on this VM).
-# A _nofm suffix (fs2000_s1501_nofm) turns SpecAugment frequency masking off: control for the README's known issue.
-#   batch 1: bash scripts/rq4/run_rq4.sh run fs2000_s1501 fs1000_s1501 fs500_s1501 fs250_s1501
+# A _nofm suffix (fs2000_s1501_nofm) turns SpecAugment frequency masking off. The README lists all runs.
 # STOP_WHEN_DONE=1 in front of `run` powers the VM off 20 min after the last of those runs finishes
 # (hard stop after MAX_HOURS, default 6). Billing stops with the VM; disk and logs are kept.
 # Outputs: logs/rq4/<name>/ (Hydra dir, checkpoints), logs/rq4/<name>.out, logs/rq4/<name>.done (exit code)
@@ -84,7 +83,7 @@ case "$mode" in
     # beam + 6-gram LM at the anchor's LM parameters (2, 2), whole-session val/test decoding (see README)
     shift; (( $# )) || { echo "usage: $0 lm NAME..."; exit 1; }
     for name in "$@"; do
-      [[ $name =~ ^fs([0-9]+)_s[0-9]+$ ]] || { echo "bad run name: $name" >&2; exit 1; }
+      [[ $name =~ ^fs([0-9]+)_s[0-9]+(_nofm)?$ ]] || { echo "bad run name: $name" >&2; exit 1; }
       ckpt=$(ls "$PWD/logs/rq4/$name"/checkpoints/epoch=*.ckpt | head -1)
       echo "==> $name: $ckpt"
       # shellcheck disable=SC2046

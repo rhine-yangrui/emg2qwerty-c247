@@ -1,7 +1,6 @@
 """RQ4 (sampling rate): band-limited resampling of the raw EMG.
 
-Used by config/transforms/log_spectrogram_fs*.yaml. Kept in its own module so the
-shared emg2qwerty/transforms.py is not modified on this branch.
+Used by config/transforms/log_spectrogram_fs*.yaml.
 """
 
 from dataclasses import dataclass
@@ -14,10 +13,8 @@ import torchaudio
 class Resample:
     """Resamples EMG along time (dim 0) from ``orig_freq`` to ``new_freq`` Hz.
 
-    Uses ``torchaudio.functional.resample`` (windowed-sinc interpolation). Its
-    low-pass filter at the new Nyquist frequency (new_freq / 2) is the
-    anti-aliasing step: content above it is removed instead of folding back into
-    the remaining band, so a lower rate really means "less input bandwidth".
+    Uses ``torchaudio.functional.resample`` (windowed-sinc interpolation), which
+    low-pass filters at the new Nyquist frequency (new_freq / 2) to avoid aliasing.
 
     Input (T, ...) -> output (ceil(T * new_freq / orig_freq), ...), same dtype.
 
