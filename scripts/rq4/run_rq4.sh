@@ -5,6 +5,7 @@
 #   bash scripts/rq4/run_rq4.sh summary            # val/test CER, IER, DER, SER of every finished run
 #   bash scripts/rq4/run_rq4.sh lm NAME...         # beam + LM at the anchor's fixed (2, 2), for the curve's endpoints
 # Run names are fs<Hz>_s<seed>, Hz in {2000, 1000, 500, 250}. fs2000 is the anchor itself (rerun on this VM).
+# A _nofm suffix (fs2000_s1501_nofm) turns SpecAugment frequency masking off: control for the README's known issue.
 #   batch 1: bash scripts/rq4/run_rq4.sh run fs2000_s1501 fs1000_s1501 fs500_s1501 fs250_s1501
 # STOP_WHEN_DONE=1 in front of `run` powers the VM off 20 min after the last of those runs finishes
 # (hard stop after MAX_HOURS, default 6). Billing stops with the VM; disk and logs are kept.
@@ -25,11 +26,11 @@ fs_overrides() { # sampling rate -> transforms config + model input size, in_fea
   esac
 }
 
-overrides_for() { # fs1000_s1501 -> all overrides except max_epochs / run dir
+overrides_for() { # fs1000_s1501[_nofm] -> all overrides except max_epochs / run dir
   local extra
-  [[ $1 =~ ^fs([0-9]+)_s([0-9]+)$ ]] || { echo "bad run name: $1 (expected fs<Hz>_s<seed>)" >&2; return 1; }
+  [[ $1 =~ ^fs([0-9]+)_s([0-9]+)(_nofm)?$ ]] || { echo "bad run name: $1 (expected fs<Hz>_s<seed>[_nofm])" >&2; return 1; }
   extra=$(fs_overrides "${BASH_REMATCH[1]}") || return 1
-  echo "$ANCHOR $extra seed=${BASH_REMATCH[2]}"
+  echo "$ANCHOR $extra seed=${BASH_REMATCH[2]}${BASH_REMATCH[3]:+ specaug.n_freq_masks=0}"
 }
 
 mode="${1:-}"
