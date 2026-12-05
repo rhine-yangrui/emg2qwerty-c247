@@ -1,0 +1,65 @@
+% RQ4 (sampling rate), draft for the NeurIPS-format report.
+% Numbers: results/sampling-rate.csv and results/sampling-rate-analysis.json. Figure: figures/sampling_rate.pdf.
+% Needs \usepackage{booktabs,graphicx}.
+
+% Introduction, one bullet:
+% \item \textbf{Sampling rate:} 500\,Hz EMG decodes as well as the original 2\,kHz recordings with 31\% fewer
+%   operations. At 250\,Hz the character error rate rises by 1.6--3.1 points.
+
+% ---------------------------------------------------------------- Methods
+\paragraph{Sampling rate.}
+We resample the raw 2\,kHz EMG to 1000, 500 and 250\,Hz and train the anchor model on each version with three seeds. The
+signal is low-pass filtered at the new Nyquist frequency before downsampling to avoid aliasing. The STFT window and hop
+scale with the sampling rate, so all models see 32\,ms windows and 125 frames per second. A lower rate therefore only
+removes the upper frequency bins (33 bins at 2\,kHz, 5 at 250\,Hz), and only the input size of the first layer changes.
+We switch off SpecAugment frequency masking in this experiment, because its width rounds down to zero at 500 and 250\,Hz
+and would otherwise regularise only the two higher rates. Everything else follows the anchor, including the beam-search
+parameters.
+
+% ---------------------------------------------------------------- Results
+\begin{table}[t]
+\centering
+\caption{Sampling rate (anchor, 40 epochs): CER (\%), mean $\pm$ sample std over three seeds. LM: beam search with the
+6-gram character model.}
+\label{tab:sampling}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{rccccc}
+\toprule
+ & \multicolumn{2}{c}{greedy} & \multicolumn{2}{c}{LM} & \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+rate (Hz) & val & test & val & test & MFLOPs/s \\
+\midrule
+2000 & 13.98 $\pm$ 0.31 & 15.39 $\pm$ 0.21 & 7.39 $\pm$ 0.15 & 8.85 $\pm$ 0.17 & 710 \\
+1000 & 13.52 $\pm$ 0.29 & 14.64 $\pm$ 0.72 & 7.23 $\pm$ 0.21 & 7.82 $\pm$ 0.52 & 562 \\
+500  & 13.81 $\pm$ 0.46 & 14.89 $\pm$ 0.30 & 7.46 $\pm$ 0.41 & 7.46 $\pm$ 0.44 & 488 \\
+250  & 16.88 $\pm$ 0.53 & 16.54 $\pm$ 0.33 & 9.20 $\pm$ 0.34 & 9.04 $\pm$ 0.31 & 452 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/sampling_rate.pdf}
+\caption{(a) CER against sampling rate (mean $\pm$ std over three seeds). (b) Cumulative power of the raw EMG. The dots
+mark the Nyquist frequency of each sampling rate.}
+\label{fig:sampling}
+\end{figure}
+
+\paragraph{Results.}
+The model keeps its accuracy down to 500\,Hz (Table~\ref{tab:sampling}, Fig.~\ref{fig:sampling}a) and needs 31\% fewer
+operations there. With the LM, the 500\,Hz model is even 1.4 points better than the 2\,kHz model on the test session, but
+the validation session does not show this gain, so we do not read it as an improvement. At 250\,Hz the error is
+1.6--3.1 points higher than at 500\,Hz in all four columns. Compared with 2\,kHz, greedy decoding loses 2.9 points on
+validation and 1.2 on test. The LM recovers most of the loss on test (0.2 points remain) but not on validation (1.8
+points).
+
+% ---------------------------------------------------------------- Discussion
+\paragraph{Why 500\,Hz is enough and 250\,Hz is not.}
+Surface EMG has most of its power at low frequencies. In our recordings 92\% of it lies below 250\,Hz, the Nyquist
+frequency at 500\,Hz sampling, but only 69\% lies below 125\,Hz (Fig.~\ref{fig:sampling}b). Sampling at 250\,Hz therefore
+discards almost a third of the signal power. The errors show what is lost. Compared with 2\,kHz, the 250\,Hz model makes
+1.4 more substitutions per 100 characters on test and does not miss more keystrokes, and three quarters of the extra
+substitutions confuse two keys typed by the same finger. It still detects that a key was pressed but separates the keys
+of one finger less well. These results come from one subject and one test session, and we simulate the low rates by
+filtering 2\,kHz recordings, so a sensor that samples at 500\,Hz may behave differently.
