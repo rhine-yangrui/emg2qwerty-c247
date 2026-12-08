@@ -38,16 +38,17 @@ Encoders, Sampling Rate, Electrodes and Data for sEMG Typing}
 \maketitle
 
 \begin{abstract}
-We decode typed characters from two-wrist surface EMG for subject \#89335547 of emg2qwerty, trained with CTC and
-evaluated by character error rate (CER) on a held-out session. Our best model is a strided convolution followed by
-a Transformer encoder. It reaches 13.7\% test CER with greedy decoding and 7.1\% with a character language model.
-The TDS baseline reaches 21.7\% and 13.9\% under the same 100-epoch budget. Controlled ablations locate the gain in
-the sequence encoder and in about one second of bidirectional context. The convolutional front end mainly speeds up
-convergence. The same front end is what makes a vanilla RNN trainable: with $4\times$ shorter sequences and
-gradient clipping its CER falls from 79.6\% to 20.9\%. We then ask which input resources a wristband decoder needs,
-using a CNN+biLSTM anchor. Sampling at 500\,Hz loses nothing compared with 2\,kHz. Both wrists are essential, but 4--8 well-spread electrodes per wrist cost only 1--4 points. Training data is the scarcest resource. CER falls by a near-constant
-factor with every doubling up to the 4.3\,h available and shows no sign of saturating, and the language model helps
-more the more data the acoustic model has seen.
+We decode typed text from two-wrist surface EMG (subject \#89335547 of emg2qwerty) with CTC-trained models and
+report character error rate (CER) on a held-out session. Our best model, a strided convolution followed by a
+Transformer encoder, reaches 13.7\% test CER with greedy decoding and 7.1\% with a character language model,
+compared with 21.7\% and 13.9\% for the TDS baseline trained for the same 100 epochs. Controlled ablations trace
+this gain to the sequence encoder and to roughly one second of context on each side. The convolutional front end
+mostly speeds up convergence, but it is also what makes a vanilla RNN trainable: together with gradient clipping
+it brings the RNN from 79.6\% to 20.9\% CER. Using a CNN+biLSTM as anchor, we then ask what input a wristband
+decoder actually needs. Sampling at 500\,Hz loses nothing relative to 2\,kHz, and 4--8 well-spread electrodes per
+wrist cost only 1--4 points, but both wrists are essential. Training data turns out to be the scarcest resource:
+CER drops by a roughly constant factor with every doubling up to the 4.3\,h available, with no sign of saturation,
+and the language model helps more as the acoustic model sees more data.
 \end{abstract}
 
 % =====================================================================================================
@@ -58,21 +59,21 @@ convolutional encoder~\cite{hannun2019tds} that sees a fixed one-second receptiv
 encoders routinely beat such models in speech recognition~\cite{graves2013speech,vaswani2017attention}. Typing,
 however, is a sequence of brief, nearly independent muscle events, so it is unclear \emph{why} they would help on
 sEMG. Our first goal is an \emph{explained} architecture comparison: we vary the encoder, the convolutional front
-end, the time resolution and the test-time context separately, so that a gap can be traced to one cause.
+end, the time resolution and the test-time context separately, so that any gap can be traced to a specific cause.
 
-Our second goal is practical. A wristband has limited bandwidth and electrodes, and a user will only type a limited
-amount of calibration text. Taking the best recurrent recipe as an anchor, we ask how fast the EMG must be sampled,
+Our second goal is practical. A wristband has limited bandwidth and electrodes, and a new user will only put up with a
+limited amount of calibration typing. Taking the best recurrent recipe as an anchor, we ask how fast the EMG must be sampled,
 how many electrodes are needed and on which wrist, and how much training data is needed. The three studies share
 anchor, budget and evaluation, so their effects can be compared on one scale (Section~\ref{sec:discussion}).
 
-Our main findings:
+Our main findings are:
 \begin{itemize}
   \item \textbf{Architecture.} A conv front end with stride 4 followed by a Transformer gives 13.7\% greedy / 7.1\%
   LM test CER (TDS: 21.7 / 13.9, 3 seeds, 100 epochs). The gain comes from the \emph{encoder}: on identical 125\,Hz
   input a plain biLSTM beats TDS by 5.4 points. The front end mainly halves the epochs needed. About 1\,s
   of context per side suffices; the future is worth 4.4 points, which a larger causal model does not recover.
   \item \textbf{Trainability.} Early gradient bursts leave vanilla RNNs on an all-blank plateau; clipping and
-  $4\times$ shorter sequences fix this (79.6\%$\to$20.9\%). The plain Transformer is slow, not failed (70.6\%$\to$17.9\%
+  $4\times$ shorter sequences fix this (79.6\%$\to$20.9\%). The plain Transformer is slow to train rather than broken (70.6\%$\to$17.9\%
   from 40 to 100 epochs).
   \item \textbf{Time resolution and length generalisation.} Encoder frame rates of 31--15.6\,Hz work equally
   well; 7.8\,Hz breaks. A causal LSTM trained on 4\,s windows drifts into deletions on longer inputs unless its
@@ -170,33 +171,35 @@ CNN+uni-LSTM, $s{=}4$, hidden 448 & 18.35 & 11.56 & 6.98 & 714 & past only \\
 
 Table~\ref{tab:arch} compares the encoders under the same 100-epoch budget. Both hybrids beat the TDS baseline by 7--8
 points greedy and 5--7 with the LM; the CNN+Transformer is best on all three seeds. Four controlled comparisons
-locate the gap.
+help explain where this gap comes from.
 
-\emph{It is the encoder, not the front end.} Without any front end, on the same 125\,Hz features as TDS, a biLSTM is
-5.4 points better greedy and 5.2 with the LM. Adding the stride-4 front end does not help TDS (22.2 vs.\ 21.7) and
-helps the biLSTM by 1.8 points greedy and nothing after the LM. At 40 epochs the front end looked like a 4.6-point
-gain (biLSTM 22.3$\to$17.7). Figure~\ref{fig:train} (left) shows that this was mostly convergence speed: with $4\times$
-shorter sequences, CNN+biLSTM reaches 20\% validation CER at epoch 32, the plain biLSTM only at epoch 52.
-Every model gains 3--8 points from 40 to 100 epochs. The ranking of the two hybrids flips: at 40 epochs the
-CNN+biLSTM led (17.7 vs.\ 21.6).
+\emph{It is the encoder, not the front end.} Even without a front end, on exactly the same 125\,Hz features as
+TDS, a biLSTM is 5.4 points better greedy and 5.2 with the LM. The stride-4 front end, by contrast, does not help
+TDS (22.2 vs.\ 21.7) and gives the biLSTM 1.8 points greedy and nothing once the LM is added. At 40 epochs the front
+end had looked like a 4.6-point gain (biLSTM 22.3$\to$17.7), but Figure~\ref{fig:train} (left) shows that this was
+mostly faster convergence: with $4\times$ shorter sequences, CNN+biLSTM reaches 20\% validation CER at epoch 32,
+the plain biLSTM only at epoch 52. Training longer improves every model by 3--8 points and even reverses the order
+of the two hybrids, since the CNN+biLSTM was ahead at 40 epochs (17.7 vs.\ 21.6).
 
-\emph{Long context is not needed.} We re-ran the trained CNN+biLSTM over overlapping chunks at test time. Its CER is
-unchanged as long as each chunk has about 1\,s of context on either side (14.40\pmstd{0.72} with 5.1\,s chunks and
+\emph{Long context is not needed.} To see how much context the biLSTM actually uses, we ran the trained
+CNN+biLSTM over overlapping chunks at test time. Its CER does not change as long as each chunk has about 1\,s of context on either side (14.40\pmstd{0.72} with 5.1\,s chunks and
 1\,s context vs.\ 14.49 on the whole session; 14.48 with 2.6\,s chunks and 1\,s context). With 0.26\,s of context
-per side, CER rises to 24.9 at the same chunk length, almost entirely through deletions. One second is about the TDS
-receptive field, so the biLSTM's advantage is not a longer memory. This also shows that the chunked evaluation of the
-Transformer does not bias the comparison.
+per side, CER rises to 24.9 at the same chunk length, almost entirely through deletions. Since one second is roughly
+the TDS receptive field, the biLSTM's advantage cannot come from a longer memory. The same experiment confirms that
+evaluating the Transformer in chunks does not bias the comparison.
 
 \emph{Future context is worth ${\approx}4.4$ points.} Evaluated the same way (5.1\,s chunks), a causal CNN+uni-LSTM
-is 4.4 points worse greedy and 2.3 worse with the LM than the bidirectional one. A causal model with as many
-parameters (hidden 448) is no better, so the gap is not capacity. The LM recovers half of it, so part of what the
-backward pass provides is linguistic. Even causal, the recurrent model beats the (also causal) TDS by 3 points.
+is 4.4 points worse greedy and 2.3 worse with the LM than the bidirectional one. A causal model with a matched
+parameter count (hidden 448) does no better, so the gap is not about capacity. The LM recovers about half of it,
+which suggests that part of what the backward pass contributes is linguistic context. Even as a causal model, the
+recurrent encoder still beats the (also causal) TDS by 3 points.
 
 \emph{Causal LSTMs do not generalise to long inputs.} On whole test sessions instead of chunks, the hidden-448
 uni-LSTM collapses to 54.0\% CER (deletion rate 49.6\%), although its windowed validation CER is normal (17.2\%).
 CER grows steadily with chunk length: 18.4, 34.6, 45.1 and 52.2 at 5, 10, 20 and 80\,s. The hidden-256 model degrades
-slowly (18.8$\to$21.2). The recurrent state drifts beyond the 4\,s training windows and the model stops emitting
-characters. Resetting the state with chunked inference removes the problem at no cost. The biLSTM does not drift.
+slowly (18.8$\to$21.2). It seems that the recurrent state drifts once the input outgrows the 4\,s
+training windows, and the model gradually stops emitting characters. Resetting the state through chunked inference
+fixes this at no cost, and the biLSTM shows no such drift.
 
 \begin{figure}[t]
 \centering
@@ -244,16 +247,16 @@ CNN+Transf. & 70.63 & 28.85 & 21.55 & 19.19 & -- \\
 \end{table}
 
 A vanilla bidirectional RNN (otherwise identical to the biLSTM) reaches only 79.6\% CER in 40 epochs
-(Table~\ref{tab:rnn}). Figure~\ref{fig:train} (middle, right) shows why. In all four variants the gradient norm is ${\sim}500$ for
+(Table~\ref{tab:rnn}). The gradient norms in Figure~\ref{fig:train} (middle, right) suggest why. In all four variants the gradient norm is ${\sim}500$ for
 the first ${\sim}100$ steps and 3--10 afterwards. Without clipping, these first updates push the model onto the
 all-blank solution of CTC, where it stays until epoch ${\sim}17$ (validation CER 100\%). With clipping it starts
 learning at epoch ${\sim}8$. Shortening the sequence $4\times$ with the strided front end matters even more (79.6$\to$24.7),
 as expected from vanishing gradients over ${\sim}600$ vs.\ ${\sim}150$ steps~\cite{bengio1994longterm,pascanu2013difficulty}.
-Together they give 20.9\%, better than the 40-epoch biLSTM without a front end (22.3\%) and the TDS baseline (24.2\%).
+With both, the RNN reaches 20.9\%, better than the 40-epoch biLSTM without a front end (22.3\%) and the TDS baseline (24.2\%).
 Clipping also helps the gated anchor (17.7$\to$15.7). The plain Transformer at 125\,Hz looks like a failure at 40
 epochs (70.6\%, mostly blanks) but reaches 17.9\% at 100 epochs, so it learns slowly rather than not at all.
 
-Table~\ref{tab:stride} varies the encoder's frame rate. Accuracy improves down to 31--15.6\,Hz and breaks at 7.8\,Hz.
+Table~\ref{tab:stride} varies the encoder's frame rate. Lowering the frame rate helps down to 31--15.6\,Hz, and only at 7.8\,Hz does it break.
 CTC is still feasible there (a training window has ${\sim}39$ frames for at most 33 labels), but at the fastest
 typing in our data (33 keys in 4\,s, ${\sim}120$\,ms apart) consecutive keystrokes start to fall into the same
 128\,ms frame. Kernel size barely matters (stride 4: 17.7 with kernel 4, 18.1 with kernel 8). Lower
@@ -289,7 +292,7 @@ rate (Hz) & val greedy & test greedy & val LM & test LM & params (M) & MFLOPs/s 
 The anchor keeps its accuracy down to 500\,Hz (Fig.~\ref{fig:sampling}, Table~\ref{tab:sampling}) and needs 31\% fewer operations there. With
 the LM, 500\,Hz is even 1.4 points better than 2\,kHz on test. The validation session does not show this gain
 (7.46 vs.\ 7.39), so we only conclude that nothing is lost. At 250\,Hz the error is 1.6--3.1 points higher than at
-500\,Hz in all four val/test $\times$ greedy/LM columns. With the LM, 250\,Hz is only 0.2 points behind 2\,kHz on test but 1.8 behind on validation. Against 500\,Hz, the 250\,Hz model makes 1.4 more substitutions per 100 characters and no more deletions, and 85\% of the extra substitutions confuse two keys typed by the same hand. The model still detects that a key was pressed but tells similar keys apart less well.
+500\,Hz in all four val/test $\times$ greedy/LM columns. With the LM, 250\,Hz is only 0.2 points behind 2\,kHz on test but 1.8 behind on validation. Against 500\,Hz, the 250\,Hz model makes 1.4 more substitutions per 100 characters and no more deletions, and 85\% of the extra substitutions confuse two keys typed by the same hand. In other words, the model still notices that a key was pressed, but has a harder time telling keys of the same hand apart.
 
 \subsection{Electrodes}
 
@@ -330,9 +333,11 @@ left wrist only & 16 & 3 & 48.88\pmstd{0.54} & 43.83 & 23.3 & 80.9 & 47.4 \\
 48.9\% left) by ${\sim}30$ points (Table~\ref{tab:channels}). A single wrist is even worse than two badly placed
 electrodes per wrist (38.1\%). Split by key (Fig.~\ref{fig:channels}b), each wrist decodes its own hand's keys reasonably well, 3--7 points worse than both wrists together. It misses most of the other hand's keys (72--81\% CER), and
 46--66\% of those errors are deletions (seed 1501). Space is decoded mainly from the right wrist (7.5 vs.\ 47.4\%), and this
-accounts for the right wrist's entire 4-point advantage. \emph{How many electrodes.} From 16 to 4 per band CER
+accounts for the right wrist's entire 4-point advantage.
+
+\emph{How many electrodes, and where.} From 16 to 4 per band CER
 degrades gracefully: 8 per band costs about one point (9.1 vs.\ 8.1 with the LM), 4 spread electrodes per band reach
-19.9 (greedy) / 10.6 (LM). Below 4 per band, placement dominates. Across the 8 opposite pairs CER ranges from 22.4 to 38.1, and
+19.9 (greedy) / 10.6 (LM). Below 4 per band, placement matters more than count. Across the 8 opposite pairs CER ranges from 22.4 to 38.1, and
 across the 16 single electrodes from 32.1 to 55.5. The neighbouring pair $\{4,12\}$ is only 0.7 points behind the chosen $\{5,13\}$, within noise. Both 4-electrode contiguous blocks we tested are worse than spread electrodes (the better one by 4 points), but at 2 per band the comparison depends on placement ($\{0,1\}$: 34.4 vs.\ $\{0,8\}$: 38.1). Adding the opposite electrode to the best
 single one gains ${\sim}10$ points, adding a neighbour only ${\sim}4$. This holds even though the opposite electrodes
 are weak on their own (47--50\%). Turning off the band-rotation augmentation does not help the sparse models (electrode 5: 33.6 vs.\ 32.1; pair $\{5,13\}$: 23.2 vs.\ 22.2, one seed). The LM gains 7--9.5 points for 2--16 electrodes per band but only 4.5--5.6 for the models near 45--50\% greedy CER (1 per band, one wrist).
@@ -374,8 +379,8 @@ but never turns up (Fig.~\ref{fig:data}b), so the step-matched budget is not wha
 At 1--2 sessions, \emph{which} session is used matters as much as how many. The two single-session draws differ by
 5.4 points on test, in opposite directions on validation and test. The session recorded on the validation day, 18
 minutes before the validation session, is 6.7 points better on validation but 5.4 points worse on test than a session
-from another day. This is consistent with a day-specific effect such as band placement. The recording block shows
-no consistent effect. Six July sessions are better than six June sessions on validation ($-0.9$ greedy, $-0.6$ LM)
+from another day. This is consistent with a day-specific effect such as band placement. The recording block, in contrast,
+shows no consistent effect. Six July sessions are better than six June sessions on validation ($-0.9$ greedy, $-0.6$ LM)
 and worse on test ($+2.5$, $+2.2$), although the June set includes sessions from both the validation and the test day
 and has 12\% more data. The difference lies within the spread between draws, so data recorded seven weeks later
 transfers about as well as same-week data.
@@ -405,27 +410,27 @@ electrodes & 16$\to$8 per wrist & $+1.3$ / $+1.0$ & latency & bidirectional$\to$
 \end{table}
 
 \paragraph{What makes a good encoder for sEMG typing.}
-The winning models share three properties, and our ablations attribute the gain to each. First, they model the
+The best models have three things in common, and our ablations tie part of the gain to each. First, they model the
 sequence with a learned, input-dependent mixing over time (gates or attention) rather than a fixed convolution. On
 identical features this alone is worth 5 points. Second, they see roughly one second of input on both sides of each
 output. More does not help, and removing the future costs 4.4 points. A keystroke's EMG burst starts before the key
 event and continues after it, so we hypothesise that the backward context mainly helps to place and separate bursts.
-Consistent with this, insufficient context fails through deletions. Third, a strided front end lets the encoder work
+This would also explain why too little context shows up as deletions. Third, a strided front end lets the encoder work
 at ${\sim}31$\,Hz, which is fast enough for typing (one key every ${\sim}150$\,ms) and $4\times$ cheaper. This barely
 changes the final accuracy of gated models but makes them converge twice as fast, and it is what lets a vanilla RNN
-learn at all. The training budget matters as much: 40 epochs understated every model by 3--8 points and
+learn at all. Finally, the training budget matters just as much: 40 epochs understated every model by 3--8 points and
 reversed the ranking of the two best encoders.
 
 \paragraph{What a wristband needs.}
-Table~\ref{tab:budget} puts the three resource studies on one scale. Sampling rate is nearly free: 92\% of the EMG
+Table~\ref{tab:budget} puts the three resource studies on one scale. Lowering the sampling rate costs almost nothing: 92\% of the EMG
 power lies below 250\,Hz (Fig.~\ref{fig:sampling}b), in line with the usual 20--500\,Hz sEMG band~\cite{deluca1997semg},
 and 500\,Hz sampling keeps it. The band between 125 and 250\,Hz (23\% of the power), lost at 250\,Hz sampling, seems to carry detail that helps tell apart keys of the same hand. Electrodes can be reduced to 4--8 per wrist at a cost of 1--4 points; spread electrodes did better than the adjacent blocks we tested.
 We hypothesise that spread electrodes cover different flexor and extensor groups while neighbours record overlapping
-activity. Both wrists are indispensable, consistent with each band recording mostly its own hand. Training data is the binding
-constraint. Halving it costs at least as much as dropping three quarters of the electrodes, and the power law predicts steady
+activity. Both wrists are indispensable, consistent with each band recording mostly its own hand. Training data is the real
+bottleneck. Halving it costs at least as much as dropping three quarters of the electrodes, and the power law predicts steady
 gains from more calibration data. It is also the resource with the largest variance at small sizes. For a deployed
-system this argues for pooling data across users (pre-training) rather than for more sensors. The language model
-amplifies good acoustic models rather than rescuing bad ones, so its value also grows with data.
+system this argues for pooling data across users (pre-training) rather than for more sensors. We also find that
+the language model helps strong acoustic models more than weak ones, so its benefit grows with data as well.
 
 \paragraph{Limitations.}
 All results come from one subject with a single validation and a single test session. Test-set sampling noise alone
@@ -450,10 +455,12 @@ spectrum and error-type analysis, figures and text.
 All members discussed the experimental design, reviewed the results and edited the report.
 
 \section*{AI Usage Statement}
-We used Claude Code (Anthropic, Claude Opus models) as a coding and writing assistant. It wrote and refactored model,
-training-launch and analysis code under our direction, ran and monitored experiments on our cloud VM, and drafted
-parts of this report from our results tables. We designed the research questions, reviewed all code and results, and
-checked every number in this report against the logged results (\texttt{results.csv}, \texttt{results/*.csv}).
+We used Claude Code (Anthropic, Claude Opus models) as a coding and writing assistant. For code, it helped
+implement and refactor model, training-launch and analysis scripts under our direction, and helped run and monitor
+experiments on our cloud VM. For the write-up, it helped turn our results tables and notes into a first draft, which
+we then revised, and it was used to polish language and grammar. We designed the research questions and experiments,
+reviewed all code and results, and checked every number in this report against the logged results
+(\texttt{results.csv}, \texttt{results/*.csv}).
 
 {\small
 \bibliographystyle{unsrtnat}
