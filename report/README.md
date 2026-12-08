@@ -1,15 +1,13 @@
-# Final report (NeurIPS 2024 style, ≤ 7 pages + contribution / AI usage / references)
+# Final report (NeurIPS 2024 style)
 
-Overleaf: upload `overleaf_upload.zip` (or this folder: `main.tex`, `references.bib`, `neurips_2024.sty`, `figures/`)
-as a new project; compiler pdfLaTeX, main document `main.tex`. Local build: `latexmk -pdf main.tex`.
+Build: `latexmk -pdf main.tex` (pdfLaTeX), or upload `main.tex`, `references.bib`, `neurips_2024.sty` and `figures/`
+to Overleaf. Main text ≤ 7 pages; contribution / AI usage statements and references are excluded from the limit.
 
 Sources of every number:
-- RQ1–3: `../results.csv`, `../model_stats.csv`, main README (branch `main`)
-- RQ4 sampling rate: `results/sampling-rate.csv` on `exp/sampling-rate` (text adapted from `report/rq4_sampling_rate.tex` there)
-- RQ5 electrodes: `results/channels.csv` on `exp/channels` (text adapted from `report/rq5_channels.tex` there)
+- RQ1–3 (architecture, trainability, time resolution): `../results.csv`, `../model_stats.csv`
+- RQ4 sampling rate: `../results/sampling-rate.csv`, `../results/sampling-rate-analysis.json`
+- RQ5 electrodes: `../results/channels.csv`, `../results/channel_analysis/`
 - RQ6 training data: `../results/data-efficiency.csv`
 
-Figures are copied from `figures/` on `main` / `exp/data-efficiency` (convergence, rnn_trainability, rq6_data_efficiency),
-`exp/sampling-rate` (sampling_rate) and `exp/channels` (channels, channels_pairs; the latter is not used yet).
-
-Open items are marked `\todo{...}` (red in the PDF): author names / emails, contribution and AI-usage statements.
+Figures are copies of `../figures/` (`channels_pairs` is not used in the text).
+`rq4_sampling_rate.tex` and `rq5_channels.tex` are the longer per-study drafts that sections 3.3 and 3.4 were condensed from.
