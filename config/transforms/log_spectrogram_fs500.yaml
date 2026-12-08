@@ -1,0 +1,39 @@
+# @package _global_
+# RQ4 (sampling rate): the anchor's transforms with the raw EMG resampled 2000 -> 500 Hz
+# (anti-aliased, see emg2qwerty/resample.py). Everything downstream keeps the 2 kHz default's
+# 125 Hz frame rate and 32 ms STFT window:
+#   hop_length = fs / 125 = 4,  n_fft = 64 * fs / 2000 = 16  ->  n_fft // 2 + 1 = 9 frequency bins
+# The model input size follows the bin count, so runs must also pass
+#   module.in_features=144   # 9 bins * 16 electrodes
+# (scripts/rq4/run_rq4.sh does this).
+defaults:
+  - log_spectrogram
+  - _self_
+
+resample:
+  _target_: emg2qwerty.resample.Resample
+  orig_freq: 2000
+  new_freq: 500
+
+logspec:
+  n_fft: 16
+  hop_length: 4
+
+specaug:
+  freq_mask_param: 1  # scaled with the bin count (4 of 33 bins at 2 kHz)
+
+transforms:
+  train:
+    - ${to_tensor}
+    - ${band_rotation}
+    - ${temporal_jitter}  # in 2 kHz samples (max 60 ms), so it happens before resampling
+    - ${resample}
+    - ${logspec}
+    - ${specaug}
+
+  val:
+    - ${to_tensor}
+    - ${resample}
+    - ${logspec}
+
+  test: ${transforms.val}

@@ -139,6 +139,44 @@ Kernel size barely matters (stride 4: 17.70 with kernel 4 vs 18.13 with kernel 8
 31 to 15.6 Hz and breaks at 7.8 Hz. CTC is still feasible at stride 16 (≤33 labels per 4 s window; the
 tightest window has 6 spare frames). Conv params grow with the kernel (6.9 / 9.3 / 14.0 M for kernel 4 / 8 / 16).
 
+### RQ4 — Sampling rate (`exp/sampling-rate`)
+
+The anchor is trained on the raw 2 kHz EMG resampled to 1000, 500 and 250 Hz, with seeds 1501, 1502 and 1503 at each
+rate. Windows stay at 32 ms and frames at 125 Hz, so a lower rate only removes the upper frequency bins. SpecAugment
+frequency masking is off here, because its width rounds down to zero at 500 and 250 Hz and would only affect the two
+higher rates. With the default masking the 2000 Hz model is the anchor of RQ5 and RQ6 (test 15.53 ± 0.16 greedy).
+
+CER %, mean ± std over the three seeds. LM is beam search with the 6-gram model at the anchor's fixed (2, 2).
+
+| fs (Hz) | val greedy | test greedy | val LM | test LM | params (M) | MFLOPs / s |
+|---|---|---|---|---|---|---|
+| 2000 | 13.98 ± 0.31 | 15.39 ± 0.21 | 7.39 ± 0.15 | 8.85 ± 0.17 | 6.92 | 710 |
+| 1000 | 13.52 ± 0.29 | 14.64 ± 0.72 | 7.23 ± 0.21 | 7.82 ± 0.52 | 6.72 | 562 |
+| 500 | 13.81 ± 0.46 | 14.89 ± 0.30 | 7.46 ± 0.41 | 7.46 ± 0.44 | 6.62 | 488 |
+| 250 | 16.88 ± 0.53 | 16.54 ± 0.33 | 9.20 ± 0.34 | 9.04 ± 0.31 | 6.57 | 452 |
+
+![RQ4: CER and EMG power against frequency](figures/sampling_rate.png)
+
+A sampling rate of 500 Hz is enough for this model. It is as accurate as 2000 Hz in both sessions and needs 31 % fewer
+operations. The 500 Hz model is 1.4 points better on test with the LM, but the validation session shows no
+such gain, so we only conclude that nothing is lost.
+
+At 250 Hz accuracy drops. The error is 1.6 to 3.1 points higher than at 500 Hz in every column of the table. Compared
+with 2000 Hz it is 2.9 points higher on validation and 1.2 on test with greedy decoding. With the LM the gap stays on
+validation (1.8 points) but almost vanishes on test (0.2).
+
+The EMG spectrum fits this picture (figure b). 92 % of the signal power lies below 250 Hz, which is what 500 Hz sampling
+can keep, but only 69 % lies below 125 Hz. The errors also change in kind. Compared with 2000 Hz, the 250 Hz model makes
+1.4 more substitutions per 100 characters on test and does not miss more keys. Three quarters of these extra
+substitutions are between keys typed by the same finger. The model still notices that a key was pressed, but it is worse
+at telling apart the keys of one finger.
+
+These results come from one subject with one validation and one test session, and 40 epochs do not bring the anchor to
+full convergence. The low rates are simulated by filtering 2 kHz recordings, so a sensor that samples at 500 Hz could
+behave differently. The power share also does not show how much each band contributes to decoding.
+
+Runs: `results/sampling-rate.csv`. Commands and configs: `scripts/rq4/README.md`.
+
 ### RQ4–6 — Direction branches
 
 **Base for all three: the anchor** = CNN+biLSTM stride 4 + gradient clipping, nothing else changed unless the
