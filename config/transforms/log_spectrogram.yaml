@@ -9,6 +9,16 @@ band_rotation:
     _target_: emg2qwerty.transforms.RandomBandRotation
     offsets: [-1, 0, 1]
 
+# RQ5: electrode subset per band (evenly spaced, or a contiguous block); 16 = all (identity).
+# Override with select_electrodes.num_channels=k +module.electrode_channels=k module.in_features=33k
+# [select_electrodes.start=s] [select_electrodes.contiguous=true]; see scripts/gcp/launch_channels.sh
+select_electrodes:
+  _target_: emg2qwerty.transforms.SelectElectrodes
+  num_channels: 16
+  total_channels: 16
+  start: 0
+  contiguous: false
+
 temporal_jitter:
   _target_: emg2qwerty.transforms.TemporalAlignmentJitter
   max_offset: 120  # Max 60ms jitter for 2kHz EMG
@@ -29,12 +39,14 @@ transforms:
   train:
     - ${to_tensor}
     - ${band_rotation}
+    - ${select_electrodes}
     - ${temporal_jitter}
     - ${logspec}
     - ${specaug}
 
   val:
     - ${to_tensor}
+    - ${select_electrodes}
     - ${logspec}
 
   test: ${transforms.val}

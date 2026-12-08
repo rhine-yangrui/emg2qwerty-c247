@@ -121,6 +121,55 @@ class RandomBandRotation:
 
 
 @dataclass
+class SelectElectrodes:
+    """Keeps ``num_channels`` evenly spaced electrodes of each band (RQ5
+    channel ablation). Input (..., C) with C = ``total_channels``; electrode
+    ``i * (C // num_channels) + start`` is kept for i = 0 .. num_channels-1,
+    i.e. every 2nd / 4th / 8th electrode around the wrist for 8 / 4 / 2.
+    With ``contiguous=True`` a block of adjacent electrodes
+    ``start .. start + num_channels - 1`` (mod C) is kept instead, i.e. the
+    same count covering only part of the wrist circumference.
+    Put it after ``RandomBandRotation`` so that the rotation augmentation
+    still models a +-1 *physical* electrode shift of the band. With the
+    default ``num_channels == total_channels`` it is the identity.
+
+    Args:
+        num_channels (int): Electrodes kept per band. Must divide
+            ``total_channels`` unless ``contiguous``. (default: 16)
+        total_channels (int): Electrodes per band in the input. (default: 16)
+        start (int): Index of the first kept electrode, in
+            [0, total_channels // num_channels) for even spacing, or
+            [0, total_channels) if ``contiguous``. (default: 0)
+        contiguous (bool): Keep adjacent instead of evenly spaced
+            electrodes. (default: False)
+        channel_dim (int): The electrode channel dimension. (default: -1)
+    """
+
+    num_channels: int = 16
+    total_channels: int = 16
+    start: int = 0
+    contiguous: bool = False
+    channel_dim: int = -1
+
+    def __post_init__(self) -> None:
+        assert 1 <= self.num_channels <= self.total_channels
+        if self.contiguous:
+            assert 0 <= self.start < self.total_channels
+            self.indices = (torch.arange(self.num_channels) + self.start) % self.total_channels
+        else:
+            assert self.total_channels % self.num_channels == 0
+            step = self.total_channels // self.num_channels
+            assert 0 <= self.start < step
+            self.indices = torch.arange(self.start, self.total_channels, step)
+
+    def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
+        assert tensor.shape[self.channel_dim] == self.total_channels
+        if self.num_channels == self.total_channels and self.start == 0:
+            return tensor
+        return tensor.index_select(self.channel_dim, self.indices)
+
+
+@dataclass
 class TemporalAlignmentJitter:
     """Applies a temporal jittering augmentation that randomly jitters the
     alignment of left and right EMG data by up to ``max_offset`` timesteps.
@@ -140,6 +189,8 @@ class TemporalAlignmentJitter:
         assert self.max_offset >= 0
 
     def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
+        if tensor.shape[self.stack_dim] == 1:
+            return tensor  # one band (RQ5 single hand): nothing to misalign
         assert tensor.shape[self.stack_dim] == 2
         left, right = tensor.unbind(self.stack_dim)
 

@@ -139,6 +139,25 @@ Kernel size barely matters (stride 4: 17.70 with kernel 4 vs 18.13 with kernel 8
 31 to 15.6 Hz and breaks at 7.8 Hz. CTC is still feasible at stride 16 (≤33 labels per 4 s window; the
 tightest window has 6 spare frames). Conv params grow with the kernel (6.9 / 9.3 / 14.0 M for kernel 4 / 8 / 16).
 
+### RQ4–6 — Direction branches
+
+**Base for all three: the anchor** = CNN+biLSTM stride 4 + gradient clipping, nothing else changed unless the
+sweep requires it:
+- branch from tag `anchor`; `model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0`
+  (kernel 4, bidirectional)
+- 40 epochs, seed 1501; add seeds 1502/1503 at the key points of the curve
+- reference point = the existing anchor run (val 14.53 / test 15.69); rerun it only if your change touches the
+  default path
+- report greedy val/test CER + IER/DER/SER; beam+LM only at the two endpoints, with
+  `tune_lm.py --fixed 2 2` (tuned for CNN+biLSTM s4)
+- log to `results/<direction>.csv` (same columns as `results.csv`)
+
+| RQ | Sweep | Keep fixed / watch out |
+|---|---|---|
+| 4 Sampling rate | 2000 (ref) / 1000 / 500 / 250 Hz: anti-alias resample after temporal jitter, before LogSpectrogram | 125 Hz frames and 32 ms windows: `hop_length = fs/125`, `n_fft = 64·fs/2000`, `in_features = (n_fft/2+1)·16`; scale SpecAugment `freq_mask_param` with the bin count (4/2/1/1) |
+| 5 Channels | (a) one hand: `to_tensor.fields=[emg_left]` or `[emg_right]`, `module.num_bands=1`, no temporal jitter; errors split by keyboard half. (b) both hands, 16/8/4/2 evenly spaced electrodes per band: `+module.electrode_channels=k`, `in_features = 33k` | select electrodes **after** band rotation |
+| 6 Data | 1 / 2 / 4 / 8 / 16 (ref) train sessions, nested subsets | match total steps: scale `max_epochs`, `lr_scheduler.scheduler.warmup_epochs`, `trainer.check_val_every_n_epoch` by (all train windows / subset windows); 2–3 different subsets at 1–2 sessions |
+
 ### RQ4 — Sampling rate (`exp/sampling-rate`)
 
 The anchor is trained on the raw 2 kHz EMG resampled to 1000, 500 and 250 Hz, with seeds 1501, 1502 and 1503 at each
@@ -177,24 +196,119 @@ behave differently. The power share also does not show how much each band contri
 
 Runs: `results/sampling-rate.csv`. Commands and configs: `scripts/rq4/README.md`.
 
-### RQ4–6 — Direction branches
+### RQ5 — How many electrodes, and which hand? (`exp/channels`)
 
-**Base for all three: the anchor** = CNN+biLSTM stride 4 + gradient clipping, nothing else changed unless the
-sweep requires it:
-- branch from tag `anchor`; `model=cnn_lstm_ctc module.conv_stride=4 +trainer.gradient_clip_val=1.0`
-  (kernel 4, bidirectional)
-- 40 epochs, seed 1501; add seeds 1502/1503 at the key points of the curve
-- reference point = the existing anchor run (val 14.53 / test 15.69); rerun it only if your change touches the
-  default path
-- report greedy val/test CER + IER/DER/SER; beam+LM only at the two endpoints, with
-  `tune_lm.py --fixed 2 2` (tuned for CNN+biLSTM s4)
-- log to `results/<direction>.csv` (same columns as `results.csv`)
+Anchor, 40 epochs. Test CER %. Greedy = mean ± sample std (ddof = 1) over seeds where several were run:
+**3 seeds** (1501/1502/1503) for 16/band, 4/band (0, 4, 8, 12), 2/band (0, 8), left wrist, right wrist; **2 seeds**
+(1501/1502) for the pairs (4, 12) and (5, 13); **every other row is seed 1501 only**, including 8/band, all
+contiguous/shifted/no-rotation controls, all 1/band electrodes and **all beam+LM numbers** (`tune_lm.py --fixed 2 2`, whole
+sessions). Seed std is ≤ 0.54 on test (≤ 0.76 on val); test-session sampling noise alone is ≈ 0.6 points at
+CER 20 % (binomial, 4627 keys), so differences of about a point are not resolved. "Key hand" columns: greedy test
+CER on the keys typed by that hand (touch-typing assignment; Space separate), from `scripts/channel_analysis.py`;
+per-hand substitution/deletion/insertion counts for every run are in `results/channel_analysis/`.
+**Selection:** wherever a "best" placement is named it was chosen on val CER (greedy, best checkpoint, 4 s
+windows as logged in training), comparing seed-1501 values so that every candidate has the same seed count, and
+its test CER is reported. One disclosure: the first six 1/band electrodes (0, 4, 5, 8, 12, 13) were chosen *after*
+the 2/band pair results, val and test, were known (members of the best pairs plus 0/8); the other ten were run
+afterwards so that all 16 are covered, and the 1/band pick is made on val among all 16.
+All runs: `results/channels.csv`; figures: `figures/channels.pdf`, `figures/channels_pairs.pdf`; tables:
+`python scripts/plot_channels.py --table`.
 
-| RQ | Sweep | Keep fixed / watch out |
-|---|---|---|
-| 4 Sampling rate | 2000 (ref) / 1000 / 500 / 250 Hz: anti-alias resample after temporal jitter, before LogSpectrogram | 125 Hz frames and 32 ms windows: `hop_length = fs/125`, `n_fft = 64·fs/2000`, `in_features = (n_fft/2+1)·16`; scale SpecAugment `freq_mask_param` with the bin count (4/2/1/1) |
-| 5 Channels | (a) one hand: `to_tensor.fields=[emg_left]` or `[emg_right]`, `module.num_bands=1`, no temporal jitter; errors split by keyboard half. (b) both hands, 16/8/4/2 evenly spaced electrodes per band: `module.electrode_channels=k`, `in_features = 33k` | select electrodes **after** band rotation |
-| 6 Data | 1 / 2 / 4 / 8 / 16 (ref) train sessions, nested subsets | match total steps: scale `max_epochs`, `lr_scheduler.scheduler.warmup_epochs`, `trainer.check_val_every_n_epoch` by (all train windows / subset windows); 2–3 different subsets at 1–2 sessions |
+| setting | electrodes | params (M) | seeds | test greedy | test beam+LM | left-hand keys | right-hand keys | space |
+|---|---|---|---|---|---|---|---|---|
+| both wrists, 16/band (= anchor) | 32 | 6.92 | 3 | **15.53 ± 0.16** | **8.11** | 16.0 | 18.1 | 3.6 |
+| both wrists, 8/band (0, 2, …, 14) | 16 | 6.72 | 1 | 16.79 | 9.14 | 17.0 | 19.5 | 5.5 |
+| both wrists, 4/band (0, 4, 8, 12) | 8 | 6.61 | 3 | 19.91 ± 0.23 | 10.57 | 20.5 | 22.9 | 6.0 |
+| both wrists, 2/band (0, 8) | 4 | 6.56 | 3 | 38.07 ± 0.41 | 30.52 | 44.3 | 37.3 | 11.8 |
+| both wrists, 2/band, pair chosen on val (5, 13) | 4 | 6.56 | 2 | 22.45 ± 0.35 | – | 25.1 | 23.9 | 5.1 |
+| both wrists, 1/band (0) | 2 | 6.54 | 1 | 49.86 | 45.15 | 53.4 | 53.4 | 20.1 |
+| both wrists, 1/band, electrode chosen on val (5) | 2 | 6.54 | 1 | 32.12 | – | 36.4 | 33.1 | 8.5 |
+| right wrist only, 16 | 16 | 5.54 | 3 | 44.88 ± 0.12 | 40.44 | 72.5 | 20.8 | 7.5 |
+| left wrist only, 16 | 16 | 5.54 | 3 | 48.88 ± 0.54 | 43.83 | 23.3 | 80.9 | 47.4 |
+
+The 16/band runs reproduce the anchor's val/test CER exactly (seed 1501: 14.53 / 15.69; the anchor run also
+tracked gradient norms, which does not change training): electrode selection is the identity at 16, so the
+default path is unchanged.
+
+**Which hand: both, and they are not interchangeable.**
+- At a fixed budget of 16 electrodes, 8 per wrist (16.8) beats 16 on one wrist (44.9 right / 48.9 left) by
+  28–32 points. One full wrist is worse even than 2 electrodes on each wrist placed badly (38.1 at 0, 8).
+- Split by key, each wrist decodes its own hand's keys much better than the other hand's (left wrist: 23.3 on
+  left-hand keys vs 80.9 on right-hand keys; right wrist: 20.8 vs 72.5), though still 3–7 points worse than with
+  both wrists (16.0 / 18.1). On the other hand's keys the errors are largely deletions (seed 1501: 66 % of them for
+  the left wrist, 46 % for the right; counts in `results/channel_analysis/`). Parameter count does not explain the
+  gap: the both-wrist 1/band models have more parameters (6.54 M vs 5.54 M) and range from 32 to 56 depending
+  on the electrode.
+- **Space is decoded mainly from the right wrist** (7.5 with the right wrist alone vs 47.4 with the left);
+  apparently this subject usually hits Space with the right thumb. The right wrist's 4-point advantage comes
+  entirely from Space: on all other keys the two wrists make the same number of errors (seed means: right 2040 vs
+  left 2028; Space accounts for 0.8 vs 5.1 CER points).
+- LM gains (greedy → beam+LM, seed 1501): 16/band −7.6, 8/band −7.7, 4/band −9.5, 2/band (0, 8) −7.2,
+  1/band (0) −4.7, right wrist −4.5, left wrist −5.6. The gain depends on the starting CER; at similar greedy CER the left wrist
+  (49.4 → 43.8, −5.6) and the both-wrist 1/band (0) model (49.9 → 45.1, −4.7) gain about the same, so these
+  numbers do not show a specific limitation of the LM for one wrist.
+
+**How many electrodes: 4–8 per wrist lose little; at 1–2 per wrist the answer depends on placement.**
+- From 16 down to 4 per band CER degrades gracefully (seed 1501, greedy / LM): 16 → 8 per band +1.1 / +1.0,
+  8 → 4 +3.3 / +1.4. With the LM, 4 evenly spaced electrodes per wrist (8 in total) reach 10.6 vs 8.1 with all 32
+  (single seed). The two evenly spaced 4/band subsets we tested agree (0, 4, 8, 12: 19.91 ± 0.23;
+  2, 6, 10, 14: 19.84). Both contiguous blocks of 4 we tested (single seed) are worse than the spread subsets, and
+  their placement matters too: block 0–3 (a weak region) 27.94, block 4–7 (the best region) 24.08, vs 19.8–19.9 spread out. So even on the
+  best electrodes, four adjacent ones lose ~4 points to four spread around the wrist. (At 2/band the comparison
+  depends on placement: the adjacent pair (0, 1) = 34.36 beats the spread pair (0, 8) = 38.07, but the adjacent
+  pairs (4, 5) = 28.83 / (5, 6) = 28.57 lose to the spread pairs (4, 12) = 23.11 / (5, 13) = 22.45.)
+- **Below 4 per band the curve is not a property of the count alone** (`figures/channels.pdf` (a): grey bars =
+  range over placements). The "evenly spaced from electrode 0" line (38.1 at 2/band, 49.9 at 1/band) happens to
+  use poor electrodes; across placements, 2/band ranges 22.4–38.1 (all 8 pairs) and 1/band 32.1–55.5 (all 16
+  electrodes). The drop from 4 to 1–2 electrodes per band should be quoted as a range, not one number.
+
+2 electrodes per band, evenly spaced pair (i, i+8), the same pair on both wrists (`figures/channels_pairs.pdf`):
+
+| electrodes | 0, 8 | 1, 9 | 2, 10 | 3, 11 | 4, 12 | **5, 13** | 6, 14 | 7, 15 |
+|---|---|---|---|---|---|---|---|---|
+| val | 37.25 ± 0.29 | 32.81 | 28.11 | 24.90 | 23.77 ± 0.06 | **22.55 ± 0.06** | 25.65 | 34.23 |
+| test | 38.07 ± 0.41 | 32.72 | 27.88 | 25.39 | 23.11 ± 0.38 | **22.45 ± 0.35** | 26.43 | 33.63 |
+| seeds | 3 | 1 | 1 | 1 | 2 | 2 | 1 | 1 |
+
+A contiguous pair (0, 1) gives 34.36. 1 electrode per band, the same index on both wrists (seed 1501):
+
+| electrode | 0 | 1 | 2 | 3 | 4 | **5** | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| val | 48.40 | 43.60 | 37.37 | 34.82 | 32.54 | **30.44** | 34.80 | 42.78 | 47.72 | 47.83 | 46.23 | 48.07 | 49.49 | 47.05 | 48.40 | 52.84 |
+| test | 49.86 | 44.50 | 40.91 | 38.02 | 33.30 | **32.12** | 37.69 | 44.54 | 46.40 | 48.11 | 48.04 | 50.42 | 50.27 | 47.27 | 48.74 | 55.52 |
+
+- CER varies smoothly with the position of the pair around the band: best for pairs around electrodes 4–5
+  (+12–13), worst around 0 / 8 and 7 / 15. The val-chosen pair (5, 13) and its neighbour (4, 12) differ by 0.7 on
+  test (1.2 on val), comparable to the noise level above, so we read this as "the region around electrodes 4–5", not as
+  one optimal pair.
+- Single electrodes show the same picture at finer resolution: one optimum at electrodes 4–5 (test 33.3 /
+  32.1), falling off smoothly on both sides (3: 38.0, 6: 37.7; 1: 44.5, 7: 44.5), and electrodes 8–15 and 0 all
+  poor (46–56). Electrode 5 is the val pick among all 16, the same as among the first six. Because of the ±1
+  rotation before selection (Caveats), neighbouring electrodes share training inputs, so this profile has
+  ±1-electrode resolution.
+- A second electrode on the *opposite* side of the band helps more than an adjacent one, even though it is weak
+  on its own (electrodes 12 / 13 alone: 50.3 / 47.3): 4 → (4, 12): 33.3 → 23.1 and 5 → (5, 13): 32.1 → 22.4
+  (−10), vs 4 → (4, 5): 33.3 → 28.8 and 5 → (5, 6): 32.1 → 28.6 (−4). The adjacent pairs and single electrodes
+  are single-seed, but the ~6-point difference is far above the noise level.
+
+Caveats: 40 epochs (the anchor is not converged; RQ1: 100 epochs → 14.48), single subject, test = one session.
+Electrode index i means the same band position on both wrists; whether it covers the same muscle on the left and
+right forearm is unknown. **Band rotation (±1 electrode) is applied before the selection**, so e.g. the
+"electrode 5" model is trained on electrodes 4, 5 and 6 (a third of the time each) and tested on 5 only. Two
+consequences: neighbouring placements are not independent measurements (the placement resolution is ±1
+electrode), and the train/test input mismatch grows as k shrinks. A control without rotation
+(`band_rotation.transform.offsets=[0]`, settings `…r0`, seed 1501) does not improve the sparse models: electrode 5
+val 30.95 / test 33.59 vs 30.44 / 32.12 with rotation; pair (5, 13) val 22.02 / test 23.19 vs 22.51 / 22.20 (same
+seed). So the rotation does not appear to inflate the 1–2/band numbers; the ±1 resolution caveat remains.
+The rotation-invariant MLP pools over ±1 *index* shifts of the kept electrodes, i.e. over ±16/k physical positions at k electrodes per band. Per-hand
+values depend on how Levenshtein breaks ties between equally short alignments (a substitution+insertion can be
+charged to either hand); totals do not.
+
+Reproduce (on the VM): `bash scripts/gcp/launch_channels.sh add ch_<setting>_40ep_s<seed> ...` then
+`bash scripts/gcp/launch_channels.sh lanes 3`; setting = `both<k>[c][s<start>][r0]` (k electrodes per band,
+evenly spaced or contiguous `c`, first electrode `start`, `r0` = no band rotation), `left`, `right`. LM: `bash scripts/gcp/lm_channels.sh <run>...`;
+CSV + `results/channel_analysis/`: `python scripts/collect_channels.py`; figures + README tables:
+`python scripts/plot_channels.py --table`.
 
 ### RQ6 — Data efficiency (`exp/data-efficiency`)
 
@@ -284,12 +398,14 @@ RQ1–3 runs: `scripts/gcp/launch_phase1.sh`; their LM tuning: `scripts/gcp/phas
 |---|---|
 | `emg2qwerty/lightning.py` | data module; `TDSConvCTCModule`, `RNNCTCModule`, `TransformerCTCModule`, `CNNTDSCTCModule` (all take `num_bands` / `electrode_channels`) |
 | `emg2qwerty/modules.py` | `TDSConvEncoder`, `RNNEncoder`, `TransformerEncoder`, `TemporalConvDownsample`, `chunked_forward`, front-end blocks |
-| `emg2qwerty/transforms.py` | log-spectrogram + augmentations |
+| `emg2qwerty/transforms.py` | log-spectrogram + augmentations; `SelectElectrodes` (RQ5 electrode subsets) |
 | `config/model/*.yaml` | one file per model |
-| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `export_curves.py`, `gcp/` (VM creation, setup, phase-1 launchers) |
+| `scripts/` | `model_stats.py`, `tune_lm.py`, `chunked_eval.py`, `export_curves.py`, `channel_analysis.py` / `collect_channels.py` / `plot_channels.py` (RQ5), `gcp/` (VM creation, setup, phase-1 and RQ5 launchers) |
 | `figures/` | training curves (`curves.csv`) and report figures, from `scripts/export_curves.py` |
+| `scripts/rq4/` | RQ4: `run_rq4.sh` (train / LM at 2000/1000/500/250 Hz), `analyze_rq4.py` (spectra, confusions), `plot_rq4.py`; resampling in `emg2qwerty/resample.py`, configs `config/transforms/log_spectrogram_fs*.yaml` |
 | `scripts/rq6/` | RQ6: `make_subsets.py` (subset configs `config/user/rq6_*.yaml` + `subsets.tsv`), `run_rq6.sh` (train / LM / summary on one VM), `plot_rq6.py` |
-| `results/` | per-direction results (`data-efficiency.csv`), same columns as `results.csv` |
+| `results/` | per-direction results (`sampling-rate.csv`, `channels.csv`, `data-efficiency.csv`), same columns as `results.csv` |
+| `report/` | final report (NeurIPS 2024 LaTeX: `main.tex`, `references.bib`, `figures/`) |
 
 A model that downsamples in time must override `emission_lengths()` (see `RNNCTCModule`).
 

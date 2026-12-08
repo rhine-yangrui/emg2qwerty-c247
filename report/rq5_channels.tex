@@ -1,0 +1,123 @@
+% RQ5 (channel ablation) -- draft paragraphs for the NeurIPS-format report.
+% Numbers: results/channels.csv (README "RQ5"; `python scripts/plot_channels.py --table`); per-hand S/D/I counts:
+% results/channel_analysis/. Figures: figures/channels.pdf, figures/channels_pairs.pdf.
+% Needs \usepackage{booktabs,graphicx}. Cut to fit the 7-page limit as needed.
+
+% ---------------------------------------------------------------- Introduction (one bullet)
+% \item \textbf{Electrodes:} both wrists are needed, but not all electrodes. At a fixed budget of 16 electrodes,
+%   8 per wrist reach 16.8\% greedy CER vs.\ 45--49\% for 16 on one wrist; 4 evenly spaced electrodes per wrist
+%   reach 10.6\% with the LM (vs.\ 8.1\% with all 32). With 1--2 electrodes per wrist, \emph{where} they sit
+%   changes CER by 16--23 points.
+
+% ---------------------------------------------------------------- Methods
+\paragraph{Channel ablation.}
+We ablate the input electrodes of the anchor model (CNN+biLSTM, stride 4, gradient clipping; 40 epochs) and
+change nothing else. \emph{Which hand:} we feed a single band (left or right wrist, all 16 electrodes); the
+rotation-invariant MLP then has one band and the conv front end half as many inputs (5.5\,M vs.\ 6.9\,M
+parameters), and the left/right temporal-alignment jitter is disabled. \emph{How many electrodes:} on both
+bands we keep $k \in \{16, 8, 4, 2, 1\}$ evenly spaced electrodes (indices $s + i\cdot 16/k$), selected after the
+$\pm 1$-electrode band-rotation augmentation; the spectrogram features shrink to $33k$ per band. Because a small
+subset can land on good or bad positions, we also vary the placement: all 8 pairs $\{s, s{+}8\}$ at $k{=}2$, all
+16 single electrodes at $k{=}1$, a shifted subset at $k{=}4$, contiguous blocks of adjacent electrodes at
+$k{=}2$ and $4$ (in a weak and in the best region), and, as a control, the sparsest models without band rotation.
+Whenever we name a best placement, it is selected on validation CER (comparing seed-1501 runs) and we report its
+test CER. The first six single electrodes were chosen after the pair results (validation and test) were known;
+the remaining ten were added so that all 16 are covered. To see what a model misses, we attribute every edit of
+the Levenshtein alignment behind CER to the hand that types the target key (deletions, substitutions) or the
+predicted key (insertions), using the standard touch-typing assignment, with Space counted separately (ties
+between equally short alignments can move an error between hands, not change totals). Three seeds were run for
+16/band, 4/band, 2/band $\{0,8\}$ and the single-wrist models, two for the pairs $\{4,12\}$ and $\{5,13\}$, one for
+everything else, including 8/band and all beam-search results (6-gram character LM, the anchor's fixed weights
+(2, 2)). Seed standard deviations (ddof\,=\,1) are $\le 0.54$ on test, and test-set sampling noise alone is
+${\approx}\,0.6$ points at 20\% CER, so we do not interpret differences of about one point.
+
+% ---------------------------------------------------------------- Results
+\begin{table}[t]
+\centering
+\caption{Channel ablation (anchor, 40 epochs): test CER (\%). Greedy: mean $\pm$ sample std over $n$ seeds
+($n$ column); all beam+LM numbers are single-seed. ``Chosen on val'': placement with the lowest validation CER
+among those tested. Last three columns: greedy CER on the keys typed by the left hand, the right hand, and Space.}
+\label{tab:channels}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrccccc}
+\toprule
+input & electr. & $n$ & greedy & +LM & left keys & right keys & space \\
+\midrule
+both wrists, 16/band                       & 32 & 3 & \textbf{15.53 $\pm$ 0.16} & \textbf{8.11} & 16.0 & 18.1 & 3.6 \\
+both wrists, 8/band                        & 16 & 1 & 16.79 & 9.14 & 17.0 & 19.5 & 5.5 \\
+both wrists, 4/band (0,4,8,12)             & 8  & 3 & 19.91 $\pm$ 0.23 & 10.57 & 20.5 & 22.9 & 6.0 \\
+both wrists, 4/band contiguous (0--3)      & 8  & 1 & 27.94 & -- & 30.9 & 29.3 & 9.1 \\
+both wrists, 4/band contiguous (4--7)      & 8  & 1 & 24.08 & -- & 27.3 & 24.9 & 6.1 \\
+both wrists, 2/band (0,8)                  & 4  & 3 & 38.07 $\pm$ 0.41 & 30.52 & 44.3 & 37.3 & 11.8 \\
+both wrists, 2/band chosen on val (5,13)   & 4  & 2 & 22.45 $\pm$ 0.35 & -- & 25.1 & 23.9 & 5.1 \\
+both wrists, 1/band (0)                    & 2  & 1 & 49.86 & 45.15 & 53.4 & 53.4 & 20.1 \\
+both wrists, 1/band chosen on val (5)      & 2  & 1 & 32.12 & -- & 36.4 & 33.1 & 8.5 \\
+right wrist only                           & 16 & 3 & 44.88 $\pm$ 0.12 & 40.44 & 72.5 & 20.8 & 7.5 \\
+left wrist only                            & 16 & 3 & 48.88 $\pm$ 0.54 & 43.83 & 23.3 & 80.9 & 47.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/channels.pdf}
+\caption{(a) Test CER vs.\ number of electrodes (log scale). Line: both wrists, evenly spaced from electrode 0
+(dots = seeds); grey bars: range over the placements tested (all 8 pairs at 2/band, all 16 electrodes at 1/band);
+rings: placement chosen on validation CER (test CER shown); squares: contiguous blocks; diamonds: one wrist with
+all 16 electrodes. (b) Test CER on the keys typed by each hand.}
+\label{fig:channels}
+\end{figure}
+
+\paragraph{Results.}
+Table~\ref{tab:channels} and Fig.~\ref{fig:channels}. \emph{Which hand.} At a fixed budget of 16 electrodes,
+8 per wrist (16.8) beat 16 on one wrist (44.9 right, 48.9 left) by about 30 points, and a single wrist is worse
+even than two badly placed electrodes per wrist (38.1). Split by key, each wrist decodes its own hand's keys far
+better than the other hand's (23.3 vs.\ 80.9 for the left wrist, 20.8 vs.\ 72.5 for the right), though 3--7 points
+worse than with both wrists; on the other hand's keys 46--66\% of the errors are deletions (seed 1501).
+Space is decoded mainly from the right wrist (7.5 vs.\ 47.4), and this accounts for the right wrist's whole
+4-point advantage: on all other keys the two wrists make the same number of errors. \emph{How many electrodes.}
+From 16 to 4 per band CER degrades gracefully: 8 per band costs about one point (16.8 vs.\ 15.7, seed 1501;
+9.1 vs.\ 8.1 with the LM) and 4 per band reaches 19.9 / 10.6; the two evenly spaced subsets of 4 we tested agree
+(19.9 vs.\ 19.8). Below 4 per band the result depends strongly on placement: evenly spaced from electrode 0, CER
+is 38.1 (2 per band) and 49.9 (1 per band), but across all placements it ranges over 22.4--38.1 and 32.1--55.5.
+The placements chosen on validation, pair (5, 13) and electrode 5, reach 22.4 and 32.1 on test. CER
+changes smoothly as the pair moves around the band (Fig.~\ref{fig:pairs}); the neighbouring pair (4, 12) is
+0.7 points behind on test, comparable to the noise. Both blocks of four adjacent electrodes we tested are worse
+than four spread ones, and the block's placement matters too (block 0--3: 27.9; block 4--7, the best region: 24.1; spread:
+19.8--19.9). At two per band, adding the opposite electrode to the best single electrode gains about 10 points
+($4\rightarrow\{4,12\}$: 33.3$\rightarrow$23.1; $5\rightarrow\{5,13\}$: 32.1$\rightarrow$22.4), adding the
+adjacent one about 4 ($\{4,5\}$: 28.8; $\{5,6\}$: 28.6), although the opposite electrodes are weak on their
+own (47--50). Disabling the band-rotation augmentation does not help the sparse models (electrode 5: 33.6 vs.\
+32.1; pair $\{5,13\}$: 23.2 vs.\ 22.2, same seed). LM gains range from 4.5 to 9.5 points and depend on the greedy
+starting point; at similar greedy CER (${\approx}\,50$) the left-wrist model and the both-wrist 1-per-band (0)
+model gain about the same (5.6 vs.\ 4.7).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\linewidth]{figures/channels_pairs.pdf}
+\caption{Two electrodes per band: test CER for each evenly spaced pair $\{i, i{+}8\}$ (same pair on both
+wrists; dots = seeds). Ring: pair chosen on validation CER. Dashed: 4 evenly spaced and all 16 electrodes per
+band.}
+\label{fig:pairs}
+\end{figure}
+
+% ---------------------------------------------------------------- Discussion
+\paragraph{Why both wrists, and why placement matters most for small subsets.}
+The key-level split locates the one- vs.\ two-wrist gap: a wrist band decodes its own hand's keys reasonably
+well and misses most of the other hand's keystrokes, which mainly become deletions. This is consistent with each
+band recording the forearm muscles of its own hand. Capacity does not explain the gap: the both-wrist models with
+one electrode per band have more parameters than the single-wrist models and are better or worse depending on the
+electrode. The right wrist's advantage is entirely Space, which this subject apparently presses mostly with the
+right thumb. For the electrode count, 4--8 evenly spaced electrodes per wrist lose little (1--2.5 points with the
+LM, single seed), which matters for cheaper, lower-power hardware, but both wrists must be instrumented. With one
+or two electrodes per band, CER depends far more on where they sit than on how many there are; a plausible
+explanation is that the finger flexors and extensors lie at different positions around the forearm and a sparse
+subset may or may not sit over them. The adjacent-pair and contiguous-block controls point the same way: for
+a fixed count, electrodes spread around the wrist add more than neighbouring ones, which plausibly record
+overlapping muscle activity (single-seed controls, but effects of 4--6 points against ${\approx}\,0.6$ points of
+noise). Limitations: one subject, 40 epochs, one test session, mostly single-seed placement
+results (the placement effects of 15--23 points are far larger than the seed and test-sampling noise),
+electrode index $i$ need not cover the same muscle on both forearms, and the $\pm 1$ band rotation applied before
+the selection means neighbouring placements share training inputs (placement resolution $\pm 1$ electrode);
+a no-rotation control did not improve the sparsest models.
