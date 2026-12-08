@@ -28,9 +28,9 @@
 Encoders, Sampling Rate, Electrodes and Data for sEMG Typing}
 
 \author{%
-  Yangrui Meng \qquad Xiaomeng Xu \qquad Can Jiang \\
+  Xiaomeng Xu \qquad Can Jiang \qquad Yangrui Meng\\
   University of California, Los Angeles \\
-  \texttt{\{yangruim, \todo{Xiaomeng's email}, canjiang6\}@g.ucla.edu}
+  \texttt{\{lucyxu6, canjiang6, yangruim\}@g.ucla.edu}
 }
 
 \begin{document}
@@ -45,8 +45,7 @@ The TDS baseline reaches 21.7\% and 13.9\% under the same 100-epoch budget. Cont
 the sequence encoder and in about one second of bidirectional context. The convolutional front end mainly speeds up
 convergence. The same front end is what makes a vanilla RNN trainable: with $4\times$ shorter sequences and
 gradient clipping its CER falls from 79.6\% to 20.9\%. We then ask which input resources a wristband decoder needs,
-using a CNN+biLSTM anchor. Sampling at 500\,Hz loses nothing compared with 2\,kHz. Both wrists are essential, but 4--8
-well-spread electrodes per wrist suffice. Training data is the scarcest resource. CER falls by a near-constant
+using a CNN+biLSTM anchor. Sampling at 500\,Hz loses nothing compared with 2\,kHz. Both wrists are essential, but 4--8 well-spread electrodes per wrist cost only 1--4 points. Training data is the scarcest resource. CER falls by a near-constant
 factor with every doubling up to the 4.3\,h available and shows no sign of saturating, and the language model helps
 more the more data the acoustic model has seen.
 \end{abstract}
@@ -78,9 +77,8 @@ Our main findings:
   \item \textbf{Time resolution and length generalisation.} Encoder frame rates of 31--15.6\,Hz work equally
   well; 7.8\,Hz breaks. A causal LSTM trained on 4\,s windows drifts into deletions on longer inputs unless its
   state is reset.
-  \item \textbf{Sampling rate.} 500\,Hz EMG is as good as 2\,kHz with 31\% fewer operations. At 250\,Hz the model
-  confuses keys typed by the same finger.
-  \item \textbf{Electrodes.} With 16 electrodes, 8 per wrist beat 16 on one wrist by ${\sim}30$ points, as each
+  \item \textbf{Sampling rate.} 500\,Hz EMG is as good as 2\,kHz with 31\% fewer operations. At 250\,Hz CER is 1.6--3.1 points higher than at 500\,Hz, mostly through confusions between keys of the same hand.
+  \item \textbf{Electrodes.} With 16 electrodes, 8 per wrist beat 16 on one wrist by ${\sim}30$ points. Each
   wrist mostly decodes its own hand. With 1--2 electrodes per wrist, placement changes CER by 16--23 points.
   \item \textbf{Training data.} CER follows a power law in data (${\times}0.77$ greedy, ${\times}0.67$ with LM per
   doubling) up to all 16 sessions; with 1--2 sessions, \emph{which} session matters as much as how many.
@@ -134,8 +132,8 @@ upper frequency bins disappear (33 bins at 2\,kHz, 5 at 250\,Hz). SpecAugment fr
 because its width rounds to zero at low rates. We run three seeds per rate.
 \emph{Electrodes:} we train on a single band (left or right wrist), or keep $k\in\{16,8,4,2,1\}$ evenly spaced
 electrodes per band (selected after band rotation). For $k\le2$ we sweep the placement: all 8 opposite pairs and all
-16 single electrodes. We also test contiguous blocks. Errors are attributed to the hand that types the key, using
-standard touch-typing finger assignments, with Space counted separately.
+16 single electrodes. We also test contiguous blocks, adjacent pairs, and the sparsest models without band rotation. Errors are attributed to the hand that types the key, using
+standard touch-typing finger assignments, with Space counted separately. Best placements are chosen on validation CER; we report their test CER.
 \emph{Training data:} nested subsets of 1, 2, 4 and 8 sessions, stratified to keep the June:July ratio. We add a
 second, disjoint draw at 1 and 2 sessions and compare six June sessions against the six July sessions. Every run
 gets the anchor's ${\approx}4800$ optimizer steps: epochs, warm-up and validation interval are scaled by the inverse
@@ -273,7 +271,7 @@ frame rates also make the encoder cheaper, which is why the hybrids need $2.5$--
 
 \begin{table}[t]
 \centering
-\caption{Sampling rate (anchor, 40 epochs, 3 seeds): CER (\%), mean $\pm$ std.}
+\caption{Sampling rate (anchor, 40 epochs, 3 seeds, no frequency masking): CER (\%), mean $\pm$ std.}
 \label{tab:sampling}
 \small
 \begin{tabular}{rcccccc}
@@ -291,10 +289,7 @@ rate (Hz) & val greedy & test greedy & val LM & test LM & params (M) & MFLOPs/s 
 The anchor keeps its accuracy down to 500\,Hz (Fig.~\ref{fig:sampling}, Table~\ref{tab:sampling}) and needs 31\% fewer operations there. With
 the LM, 500\,Hz is even 1.4 points better than 2\,kHz on test. The validation session does not show this gain
 (7.46 vs.\ 7.39), so we only conclude that nothing is lost. At 250\,Hz the error is 1.6--3.1 points higher than at
-500\,Hz in all four val/test $\times$ greedy/LM columns. Compared with 2\,kHz, the 250\,Hz model makes 1.4 more
-substitutions per 100 characters on test and no more deletions. Three quarters of the extra substitutions confuse
-two keys typed by the same finger: the model still detects \emph{that} a key was pressed but separates the keys of
-one finger less well.
+500\,Hz in all four val/test $\times$ greedy/LM columns. With the LM, 250\,Hz is only 0.2 points behind 2\,kHz on test but 1.8 behind on validation. Against 500\,Hz, the 250\,Hz model makes 1.4 more substitutions per 100 characters and no more deletions, and 85\% of the extra substitutions confuse two keys typed by the same hand. The model still detects that a key was pressed but tells similar keys apart less well.
 
 \subsection{Electrodes}
 
@@ -309,7 +304,7 @@ placements tested. Rings: placement chosen on validation. Squares: contiguous bl
 
 \begin{table}[t]
 \centering
-\caption{Electrode ablation (anchor, 40 epochs): test CER (\%). Greedy: mean $\pm$ std over $n$ seeds; LM:
+\caption{Electrode ablation (anchor, 40 epochs): test CER (\%). Greedy: mean $\pm$ sample std over $n$ seeds; LM:
 seed 1501. Right part: greedy CER on the keys of each hand and on Space.}
 \label{tab:channels}
 \small
@@ -333,16 +328,14 @@ left wrist only & 16 & 3 & 48.88\pmstd{0.54} & 43.83 & 23.3 & 80.9 & 47.4 \\
 
 \emph{Which wrist.} At a fixed budget of 16 electrodes, 8 per wrist (16.8\%) beat 16 on one wrist (44.9\% right,
 48.9\% left) by ${\sim}30$ points (Table~\ref{tab:channels}). A single wrist is even worse than two badly placed
-electrodes per wrist (38.1\%). Split by key (Fig.~\ref{fig:channels}b), each wrist decodes its own hand's keys almost
-as well as both wrists together, 3--7 points worse. It misses most of the other hand's keys (72--81\% CER), and
-46--66\% of those errors are deletions. Space is decoded mainly from the right wrist (7.5 vs.\ 47.4\%), and this
+electrodes per wrist (38.1\%). Split by key (Fig.~\ref{fig:channels}b), each wrist decodes its own hand's keys reasonably well, 3--7 points worse than both wrists together. It misses most of the other hand's keys (72--81\% CER), and
+46--66\% of those errors are deletions (seed 1501). Space is decoded mainly from the right wrist (7.5 vs.\ 47.4\%), and this
 accounts for the right wrist's entire 4-point advantage. \emph{How many electrodes.} From 16 to 4 per band CER
 degrades gracefully: 8 per band costs about one point (9.1 vs.\ 8.1 with the LM), 4 spread electrodes per band reach
-19.9 / 10.6. Below 4 per band, placement dominates. Across the 8 opposite pairs CER ranges from 22.4 to 38.1, and
-across the 16 single electrodes from 32.1 to 55.5. Spread electrodes beat adjacent ones: at 4 per band, the best
-contiguous block is 4 points worse than spread electrodes. At 2 per band, adding the opposite electrode to the best
+19.9 (greedy) / 10.6 (LM). Below 4 per band, placement dominates. Across the 8 opposite pairs CER ranges from 22.4 to 38.1, and
+across the 16 single electrodes from 32.1 to 55.5. The neighbouring pair $\{4,12\}$ is only 0.7 points behind the chosen $\{5,13\}$, within noise. Both 4-electrode contiguous blocks we tested are worse than spread electrodes (the better one by 4 points), but at 2 per band the comparison depends on placement ($\{0,1\}$: 34.4 vs.\ $\{0,8\}$: 38.1). Adding the opposite electrode to the best
 single one gains ${\sim}10$ points, adding a neighbour only ${\sim}4$. This holds even though the opposite electrodes
-are weak on their own (47--50\%). Turning off the band-rotation augmentation does not help the sparse models.
+are weak on their own (47--50\%). Turning off the band-rotation augmentation does not help the sparse models (electrode 5: 33.6 vs.\ 32.1; pair $\{5,13\}$: 23.2 vs.\ 22.2, one seed). The LM gains 7--9.5 points for 2--16 electrodes per band but only 4.5--5.6 for the models near 45--50\% greedy CER (1 per band, one wrist).
 
 \subsection{Training data}
 
@@ -394,7 +387,7 @@ transfers about as well as same-week data.
 \begin{table}[!htb]
 \centering
 \caption{Cost of each design choice relative to the anchor (test CER change in points, greedy / LM). The anchor rows
-use the matching reference: 40 epochs for the direction studies, 100 epochs and 5.1\,s chunks for the causal model.}
+use the matching reference: 40 epochs for the direction studies, 100 epochs and 5.1\,s chunks for the causal model. Sampling uses the 2\,kHz model without frequency masking as reference.}
 \label{tab:budget}
 \small
 \setlength{\tabcolsep}{4pt}
@@ -426,10 +419,9 @@ reversed the ranking of the two best encoders.
 \paragraph{What a wristband needs.}
 Table~\ref{tab:budget} puts the three resource studies on one scale. Sampling rate is nearly free: 92\% of the EMG
 power lies below 250\,Hz (Fig.~\ref{fig:sampling}b), in line with the usual 20--500\,Hz sEMG band~\cite{deluca1997semg},
-and 500\,Hz sampling keeps it. The band between 125 and 250\,Hz (23\% of the power), lost at 250\,Hz sampling, seems to carry the
-detail that separates the keys of one finger. Electrodes can be reduced to 4--8 per wrist if they are spread around the forearm.
+and 500\,Hz sampling keeps it. The band between 125 and 250\,Hz (23\% of the power), lost at 250\,Hz sampling, seems to carry detail that helps tell apart keys of the same hand. Electrodes can be reduced to 4--8 per wrist at a cost of 1--4 points; spread electrodes did better than the adjacent blocks we tested.
 We hypothesise that spread electrodes cover different flexor and extensor groups while neighbours record overlapping
-activity. Both wrists are indispensable, because each band records mostly its own hand. Training data is the binding
+activity. Both wrists are indispensable, consistent with each band recording mostly its own hand. Training data is the binding
 constraint. Halving it costs at least as much as dropping three quarters of the electrodes, and the power law predicts steady
 gains from more calibration data. It is also the resource with the largest variance at small sizes. For a deployed
 system this argues for pooling data across users (pre-training) rather than for more sensors. The language model
@@ -439,8 +431,10 @@ amplifies good acoustic models rather than rescuing bad ones, so its value also 
 All results come from one subject with a single validation and a single test session. Test-set sampling noise alone
 is ${\approx}0.6$ points at 20\% CER, and several observations (the 1000/500\,Hz LM gains, the June/July difference)
 are within it or within the variation between draws. The direction studies use 40 epochs, which understates absolute
-accuracy. Many placement and data points use a single seed. Low sampling rates are simulated by filtering 2\,kHz
-recordings, so real low-rate hardware may behave differently.
+accuracy. Many placement and data points use a single seed. The same electrode index need not sit over the same
+muscle on the left and right forearms, and the $\pm1$ band rotation is applied before electrodes are selected, so
+placement is resolved only to $\pm1$ electrode. Low sampling rates are simulated by filtering 2\,kHz recordings, so
+real low-rate hardware may behave differently.
 
 \FloatBarrier
 % =====================================================================================================
@@ -448,19 +442,18 @@ recordings, so real low-rate hardware may behave differently.
 \textbf{Yangrui Meng}: shared code base (recurrent, Transformer and CNN hybrid models, chunked inference, whole-session
 LM tuning, parameter/FLOP counting, GCP tooling); architecture comparison, trainability and time-resolution studies
 (RQ1--3); data-efficiency study (RQ6); integration of this report.
-\textbf{Xiaomeng Xu}: electrode ablation (RQ5): electrode-selection transforms, placement sweeps and controls,
-per-hand error attribution, figures and text.
+\textbf{Xiaomeng Xu}: electrode ablation (RQ5): electrode-selection transforms, electrode-count and placement sweeps
+with validation-based selection, contiguous-block, adjacent-pair and no-rotation controls, per-hand error
+attribution, LM decoding of the ablation models, figures, text, and the scripts that reproduce its results table.
 \textbf{Can Jiang}: sampling-rate study (RQ4): anti-aliased resampling, rate-dependent spectrogram configs, EMG
 spectrum and error-type analysis, figures and text.
 All members discussed the experimental design, reviewed the results and edited the report.
-\todo{all members: check and adjust your own contribution}
 
 \section*{AI Usage Statement}
 We used Claude Code (Anthropic, Claude Opus models) as a coding and writing assistant. It wrote and refactored model,
 training-launch and analysis code under our direction, ran and monitored experiments on our cloud VM, and drafted
 parts of this report from our results tables. We designed the research questions, reviewed all code and results, and
 checked every number in this report against the logged results (\texttt{results.csv}, \texttt{results/*.csv}).
-\todo{each member: add any other AI tools you used and for what}
 
 {\small
 \bibliographystyle{unsrtnat}
